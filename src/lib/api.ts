@@ -12,6 +12,7 @@ import {
   updateDoc,
   where,
 } from 'firebase/firestore';
+import { User } from 'firebase/auth';
 import {
   CharacterCustomization,
   DEFAULT_CUSTOMIZATION,
@@ -273,13 +274,22 @@ function ensureLocalUser(dbData: LocalDbShape): LocalUserRecord {
 
 export const api = {
   // ---------- Google Cloud Auth (Firebase Auth + Firestore — 100% Free, Zero Card) ----------
-  loginWithGoogle: async (): Promise<{
+  loginWithGoogle: async (preAuthenticatedUser?: User): Promise<{
     token: string;
     user: PlayerProfile;
     loginLog: LoginLogRecord;
     sheetMeta: SheetMetadata | null;
-  }> => {
-    const { user: fbUser } = await signInWithGoogleAccount();
+  } | null> => {
+    let fbUser: User;
+    if (preAuthenticatedUser) {
+      fbUser = preAuthenticatedUser;
+    } else {
+      const signInRes = await signInWithGoogleAccount();
+      if (signInRes.redirecting) {
+        return null;
+      }
+      fbUser = signInRes.user;
+    }
     const uid = fbUser.uid;
     const nowIso = new Date().toISOString();
     const nowWib = formatWib(nowIso);

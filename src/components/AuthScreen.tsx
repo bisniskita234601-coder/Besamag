@@ -44,6 +44,9 @@ export function AuthScreen({ onAuthenticated }: AuthScreenProps) {
     audioEngine.playClick();
     try {
       const res = await api.loginWithGoogle();
+      if (!res) {
+        return;
+      }
       setSessionToken(res.token);
       onAuthenticated(res.user, res.loginLog, res.sheetMeta);
     } catch (err) {

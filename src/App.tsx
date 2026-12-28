@@ -10,7 +10,11 @@ import {
 } from '../shared/types';
 import { api, getAuthMode, LevelWithQuestions, setSessionToken } from './lib/api';
 import { isTeacherAdmin, testConnection } from './lib/firebase';
-import { getGoogleAccessToken, initGoogleWorkspaceAuth } from './lib/googleSheetsAuth';
+import {
+  consumeGoogleRedirectResult,
+  getGoogleAccessToken,
+  initGoogleWorkspaceAuth,
+} from './lib/googleSheetsAuth';
 import { mpClient } from './lib/multiplayer';
 import { audioEngine } from './game/AudioEngine';
 import { AuthScreen } from './components/AuthScreen';
@@ -66,11 +70,28 @@ export default function App() {
       .then((res) => setSheetMeta(res.sheetMeta))
       .catch(() => {});
     const unsubAuth = initGoogleWorkspaceAuth();
+    consumeGoogleRedirectResult()
+      .then(async (redirectUser) => {
+        if (redirectUser) {
+          const res = await api.loginWithGoogle(redirectUser);
+          if (res) {
+            setSessionToken(res.token);
+            await handleAuthenticated(res.user, res.loginLog, res.sheetMeta);
+          }
+        }
+      })
+      .catch((err) => {
+        showToast(
+          err instanceof Error ? err.message : 'Gagal menyelesaikan login Google.',
+          'error'
+        );
+      });
     return () => {
       unsubAuth();
       audioEngine.stopBgm();
       mpClient.disconnect();
     };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   const handleAuthenticated = async (
