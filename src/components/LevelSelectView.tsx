@@ -1,4 +1,4 @@
-import { BookOpen, Lock, Play, Star, Users } from 'lucide-react';
+import { Play, Star, Users } from 'lucide-react';
 import { PlayerProfile } from '../../shared/types';
 import { LevelWithQuestions } from '../lib/api';
 import { getLevelCardImage } from '../lib/assets';
@@ -7,7 +7,6 @@ interface LevelSelectViewProps {
   levels: LevelWithQuestions[];
   user: PlayerProfile;
   onPlayLevel: (level: LevelWithQuestions, roomId: string) => void;
-  onOpenMaterial: (level: LevelWithQuestions) => void;
   selectedRoomMode: 'level' | 'lobby';
   customRoomCode: string;
   onRoomModeChange: (mode: 'level' | 'lobby') => void;
@@ -55,7 +54,6 @@ export function LevelSelectView({
   levels,
   user,
   onPlayLevel,
-  onOpenMaterial,
   selectedRoomMode,
   customRoomCode,
   onRoomModeChange,
@@ -79,7 +77,7 @@ export function LevelSelectView({
             Pilih Dunia Informatika BESAMAG
           </h1>
           <p className="text-sm text-[#475569] leading-relaxed">
-            Gunakan analog untuk bergerak dan sentuh layar untuk melihat kanan, kiri, atas, atau bawah. Selesaikan 4 pos kuis untuk membuka level berikutnya.
+            Semua 5 level permainan sudah terbuka dan bebas dimainkan kapan saja tanpa harus menyelesaikan Level 1 terlebih dahulu. Gunakan analog untuk bergerak dan sentuh layar untuk melihat sekeliling.
           </p>
         </div>
 
@@ -150,10 +148,9 @@ export function LevelSelectView({
         )}
       </div>
 
-      {/* Levels Grid */}
+      {/* Levels Grid — All Levels Unlocked */}
       <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-6">
         {levels.map((level) => {
-          const isUnlocked = level.id <= Math.max(1, user.unlockedLevel || 1);
           const prog = user.completedLevels?.[level.id];
           const img = getLevelCardImage(level.id);
           const roomId =
@@ -164,9 +161,7 @@ export function LevelSelectView({
           return (
             <article
               key={level.id}
-              className={`bg-white border border-[#DCE5F0] rounded-2xl overflow-hidden flex flex-col transition-shadow ${
-                isUnlocked ? 'hover:shadow-md' : 'opacity-78'
-              }`}
+              className="bg-white border border-[#DCE5F0] rounded-2xl overflow-hidden flex flex-col transition-shadow hover:shadow-md"
             >
               <div className="relative aspect-[16/10] bg-[#E2E8F0] overflow-hidden">
                 {img ? (
@@ -174,7 +169,7 @@ export function LevelSelectView({
                     src={img}
                     alt={`${level.title} — ${level.subtitle}`}
                     referrerPolicy="no-referrer"
-                    className={`w-full h-full object-cover ${isUnlocked ? '' : 'grayscale-[55%]'}`}
+                    className="w-full h-full object-cover"
                   />
                 ) : (
                   <CustomThemeArtwork theme={level.theme} />
@@ -217,39 +212,19 @@ export function LevelSelectView({
                           Skor terbaik: {prog.bestScore}
                         </span>
                       </>
-                    ) : isUnlocked ? (
-                      <span className="text-[#475569]">Siap dimainkan</span>
                     ) : (
-                      <span className="inline-flex items-center gap-1.5 text-[#64748B] font-medium">
-                        <Lock className="w-3.5 h-3.5" />
-                        Selesaikan Level {level.id - 1} dulu
-                      </span>
+                      <span className="text-[#059669] font-medium">Terbuka &amp; siap dimainkan</span>
                     )}
                   </div>
 
-                  <div className="flex items-center gap-2.5">
-                    <button
-                      type="button"
-                      disabled={!isUnlocked}
-                      onClick={() => onPlayLevel(level, roomId)}
-                      className={`flex-1 h-10 px-4 rounded-xl text-sm font-semibold inline-flex items-center justify-center gap-2 transition-colors whitespace-nowrap ${
-                        isUnlocked
-                          ? 'bg-[#0284C7] hover:bg-[#0369A1] text-white cursor-pointer'
-                          : 'bg-[#E2E8F0] text-[#64748B] cursor-not-allowed'
-                      }`}
-                    >
-                      <Play className="w-4 h-4" />
-                      {prog ? 'Main Lagi' : 'Mulai Level'}
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => onOpenMaterial(level)}
-                      className="h-10 px-3.5 rounded-xl border border-[#CBD5E1] hover:bg-[#F8FAFC] text-sm font-semibold text-[#334155] inline-flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
-                    >
-                      <BookOpen className="w-4 h-4" />
-                      Materi
-                    </button>
-                  </div>
+                  <button
+                    type="button"
+                    onClick={() => onPlayLevel(level, roomId)}
+                    className="w-full h-10 px-4 rounded-xl bg-[#0284C7] hover:bg-[#0369A1] text-white text-sm font-semibold inline-flex items-center justify-center gap-2 transition-colors whitespace-nowrap cursor-pointer"
+                  >
+                    <Play className="w-4 h-4" />
+                    {prog ? 'Main Lagi' : 'Mulai Level'}
+                  </button>
                 </div>
               </div>
             </article>

@@ -28,6 +28,14 @@ service cloud.firestore {
         (data[field].size() == 0 || data[field].matches('^https://.+'))
       );
     }
+    function isValidModuleList(data) {
+      return !('readModules' in data) || (
+        data.readModules is list &&
+        data.readModules.size() <= 12 &&
+        (data.readModules.size() == 0 || data.readModules[0] is string) &&
+        data.readModules.hasOnly(['bk', 'tik', 'sk', 'jki', 'ad', 'ap', 'dsi', 'plb'])
+      );
+    }
     function isValidCustomization(c) {
       return c is map &&
         c.keys().hasAll(['style', 'skinColor', 'outfitColor', 'hairColor', 'accentColor', 'accessory']) &&
@@ -60,7 +68,7 @@ service cloud.firestore {
         data.keys().hasOnly([
           'uid', 'username', 'displayName', 'kelas', 'avatarId', 'photoUrl',
           'customization', 'unlockedLevel', 'totalScore', 'totalStars',
-          'completedCount', 'xp', 'loginCount', 'createdAt', 'updatedAt'
+          'completedCount', 'xp', 'readModules', 'loginCount', 'createdAt', 'updatedAt'
         ]) &&
         data.uid == targetUid &&
         isValidId(data.uid) &&
@@ -70,6 +78,7 @@ service cloud.firestore {
         data.avatarId in ['cyber', 'coder', 'robot'] &&
         isSafeOptionalUrl(data, 'photoUrl', 300) &&
         isValidCustomization(data.customization) &&
+        isValidModuleList(data) &&
         data.unlockedLevel is number && data.unlockedLevel >= 1 && data.unlockedLevel <= 5 &&
         data.totalScore is number && data.totalScore >= 0 && data.totalScore <= 100000 &&
         data.totalStars is number && data.totalStars >= 0 && data.totalStars <= 15 &&
@@ -88,6 +97,55 @@ service cloud.firestore {
         data.completedLevels is map &&
         data.completedLevels.keys().size() <= 5 &&
         isValidSettings(data.settings) &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidTask(data) {
+      return data.keys().hasAll([
+          'title', 'moduleId', 'moduleTitle', 'targetKelas', 'description',
+          'dueDate', 'createdAtIso', 'createdAt'
+        ]) &&
+        data.keys().hasOnly([
+          'title', 'moduleId', 'moduleTitle', 'targetKelas', 'description',
+          'dueDate', 'createdAtIso', 'createdByEmail', 'createdAt'
+        ]) &&
+        isSafeString(data.title, 2, 100) &&
+        data.moduleId in ['bk', 'tik', 'sk', 'jki', 'ad', 'ap', 'dsi', 'plb'] &&
+        isSafeString(data.moduleTitle, 1, 80) &&
+        isSafeString(data.targetKelas, 2, 30) &&
+        isSafeString(data.description, 4, 1000) &&
+        isSafeString(data.dueDate, 0, 30) &&
+        isSafeString(data.createdAtIso, 10, 40) &&
+        (!('createdByEmail' in data) || isSafeString(data.createdByEmail, 0, 120)) &&
+        data.createdAt is timestamp;
+    }
+
+    function isValidSubmission(data) {
+      return data.keys().hasAll([
+          'taskId', 'taskTitle', 'uid', 'username', 'displayName', 'kelas',
+          'answerText', 'attachmentUrl', 'status', 'teacherFeedback',
+          'submittedAtIso', 'submittedAtWib', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'taskId', 'taskTitle', 'uid', 'username', 'displayName', 'kelas',
+          'answerText', 'attachmentUrl', 'status', 'score', 'teacherFeedback',
+          'submittedAtIso', 'submittedAtWib', 'gradedAtIso', 'createdAt', 'updatedAt'
+        ]) &&
+        isValidId(data.taskId) &&
+        isSafeString(data.taskTitle, 1, 100) &&
+        isValidId(data.uid) &&
+        isSafeString(data.username, 1, 32) &&
+        isSafeString(data.displayName, 1, 40) &&
+        isSafeString(data.kelas, 1, 30) &&
+        isSafeString(data.answerText, 1, 2000) &&
+        isSafeOptionalUrl(data, 'attachmentUrl', 300) &&
+        data.status in ['TERKUMPUL', 'DINILAI'] &&
+        (!('score' in data) || data.score == null || (data.score is number && data.score >= 0 && data.score <= 100)) &&
+        isSafeString(data.teacherFeedback, 0, 500) &&
+        isSafeString(data.submittedAtIso, 10, 40) &&
+        isSafeString(data.submittedAtWib, 8, 60) &&
+        (!('gradedAtIso' in data) || data.gradedAtIso == null || isSafeString(data.gradedAtIso, 0, 40)) &&
+        data.createdAt is timestamp &&
         data.updatedAt is timestamp;
     }
 
@@ -169,7 +227,7 @@ service cloud.firestore {
         data.createdAt is timestamp;
     }
 
-    // ---------- Public Leaderboard Profiles (No PII) ----------
+    // ---------- Public Leaderboard Profiles & Reading Progress (No PII) ----------
     match /players/{uid} {
       allow get: if isVerified() && isValidId(uid);
       allow list: if isVerified() && resource.data.uid is string && resource.data.totalScore >= 0;
@@ -194,13 +252,15 @@ service cloud.firestore {
             'unlockedLevel', 'totalScore', 'totalStars', 'completedCount', 'xp', 'updatedAt'
           ])) ||
           (incoming().diff(existing()).affectedKeys().hasOnly([
+            'readModules', 'updatedAt'
+          ])) ||
+          (incoming().diff(existing()).affectedKeys().hasOnly([
             'loginCount', 'updatedAt'
           ]))
         );
 
       allow delete: if false;
 
-      // Private user state (settings & per-level progress)
       match /private/state {
         allow get: if isOwner(uid) && isValidId(uid);
         allow list: if false;
@@ -219,6 +279,54 @@ service cloud.firestore {
 
         allow delete: if false;
       }
+    }
+
+    // ---------- Teacher Assignments ----------
+    match /tasks/{taskId} {
+      allow get: if isVerified() && isValidId(taskId);
+      allow list: if isVerified() && resource.data.moduleId is string;
+      allow create: if isAdmin() && isValidId(taskId) && isValidTask(incoming()) && incoming().createdAt == request.time;
+      allow update: if isAdmin() && isValidId(taskId) && isValidTask(incoming()) && incoming().createdAt == existing().createdAt &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['title', 'moduleId', 'moduleTitle', 'targetKelas', 'description', 'dueDate']);
+      allow delete: if isAdmin() && isValidId(taskId);
+    }
+
+    // ---------- Student Task Submissions ----------
+    match /submissions/{submissionId} {
+      allow get: if isVerified() && isValidId(submissionId) && (existing().uid == request.auth.uid || isAdmin());
+      allow list: if isVerified() && (resource.data.uid == request.auth.uid || isAdmin());
+
+      allow create: if isVerified() &&
+        isValidId(submissionId) &&
+        isValidSubmission(incoming()) &&
+        exists(/databases/$(database)/documents/tasks/$(incoming().taskId)) &&
+        incoming().uid == request.auth.uid &&
+        incoming().status == 'TERKUMPUL' &&
+        (!('score' in incoming()) || incoming().score == null) &&
+        incoming().teacherFeedback == '' &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+
+      allow update: if isVerified() &&
+        isValidId(submissionId) &&
+        isValidSubmission(incoming()) &&
+        incoming().uid == existing().uid &&
+        incoming().taskId == existing().taskId &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        (
+          (
+            isAdmin() &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['status', 'score', 'teacherFeedback', 'gradedAtIso', 'updatedAt'])
+          ) ||
+          (
+            existing().uid == request.auth.uid &&
+            existing().status != 'DINILAI' &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['answerText', 'attachmentUrl', 'submittedAtIso', 'submittedAtWib', 'updatedAt'])
+          )
+        );
+
+      allow delete: if isAdmin() && isValidId(submissionId);
     }
 
     // ---------- Login Audit Logs ----------

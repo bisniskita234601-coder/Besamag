@@ -3,6 +3,7 @@ import { BookOpen, Globe2, Trophy, UserPlus, LogIn } from 'lucide-react';
 import { GENERATED_ASSETS } from '../lib/assets';
 import { api, setSessionToken } from '../lib/api';
 import { LoginLogRecord, PlayerProfile, SheetMetadata } from '../../shared/types';
+import { STUDENT_KELAS_OPTIONS } from '../../shared/materials';
 import { audioEngine } from '../game/AudioEngine';
 
 interface AuthScreenProps {
@@ -13,7 +14,7 @@ interface AuthScreenProps {
   ) => void;
 }
 
-const KELAS_OPTIONS = ['VII A', 'VII B', 'VII C', 'VIII A', 'VIII B', 'VIII C', 'IX A', 'IX B', 'IX C', 'Guru MTsN 1 Pasuruan'];
+const KELAS_OPTIONS = [...STUDENT_KELAS_OPTIONS];
 
 export function AuthScreen({ onAuthenticated }: AuthScreenProps) {
   const [mode, setMode] = useState<'login' | 'register'>('login');
@@ -249,7 +250,7 @@ export function AuthScreen({ onAuthenticated }: AuthScreenProps) {
                 </div>
                 <div>
                   <label htmlFor="auth-kelas" className="block text-sm font-semibold text-[#1E293B] mb-1.5">
-                    Kelas / Peran
+                    Kelas Siswa
                   </label>
                   <select
                     id="auth-kelas"
@@ -308,7 +309,7 @@ export function AuthScreen({ onAuthenticated }: AuthScreenProps) {
           </form>
 
           <p className="mt-6 text-xs text-[#64748B] leading-relaxed">
-            Setiap waktu masuk dan hasil kuis otomatis tercatat. Setelah masuk, guru atau pengelola dapat menghubungkan akun Google di menu Rekap Sheets untuk sinkronisasi langsung ke Google Sheets.
+            Pendaftaran akun baru khusus untuk <strong>siswa MTsN 1 Pasuruan</strong>. Guru pengelola masuk langsung menggunakan tombol <strong>Masuk dengan Google (Online)</strong> untuk membuka Panel Guru.
           </p>
         </div>
       </div>

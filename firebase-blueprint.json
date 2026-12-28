@@ -17,6 +17,7 @@
         "totalStars": { "type": "number" },
         "completedCount": { "type": "number" },
         "xp": { "type": "number" },
+        "readModules": { "type": "array" },
         "loginCount": { "type": "number" },
         "createdAt": { "type": "string", "format": "date-time" },
         "updatedAt": { "type": "string", "format": "date-time" }
@@ -34,6 +35,62 @@
         "completedCount",
         "xp",
         "loginCount",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "TaskAssignment": {
+      "title": "TaskAssignment",
+      "description": "Informatika assignment created by teacher admin.",
+      "type": "object",
+      "properties": {
+        "title": { "type": "string", "minLength": 2, "maxLength": 100 },
+        "moduleId": { "type": "string", "minLength": 1, "maxLength": 32 },
+        "moduleTitle": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "targetKelas": { "type": "string", "minLength": 2, "maxLength": 30 },
+        "description": { "type": "string", "minLength": 4, "maxLength": 1000 },
+        "dueDate": { "type": "string", "maxLength": 30 },
+        "createdAtIso": { "type": "string", "maxLength": 40 },
+        "createdByEmail": { "type": "string", "maxLength": 120 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["title", "moduleId", "moduleTitle", "targetKelas", "description", "dueDate", "createdAtIso", "createdAt"]
+    },
+    "TaskSubmission": {
+      "title": "TaskSubmission",
+      "description": "Student submission for an Informatika assignment.",
+      "type": "object",
+      "properties": {
+        "taskId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "taskTitle": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "username": { "type": "string", "minLength": 1, "maxLength": 32 },
+        "displayName": { "type": "string", "minLength": 1, "maxLength": 40 },
+        "kelas": { "type": "string", "minLength": 1, "maxLength": 30 },
+        "answerText": { "type": "string", "minLength": 1, "maxLength": 2000 },
+        "attachmentUrl": { "type": "string", "maxLength": 300 },
+        "status": { "type": "string", "enum": ["TERKUMPUL", "DINILAI"] },
+        "score": { "type": "number" },
+        "teacherFeedback": { "type": "string", "maxLength": 500 },
+        "submittedAtIso": { "type": "string", "maxLength": 40 },
+        "submittedAtWib": { "type": "string", "maxLength": 60 },
+        "gradedAtIso": { "type": "string", "maxLength": 40 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "taskId",
+        "taskTitle",
+        "uid",
+        "username",
+        "displayName",
+        "kelas",
+        "answerText",
+        "attachmentUrl",
+        "status",
+        "teacherFeedback",
+        "submittedAtIso",
+        "submittedAtWib",
         "createdAt",
         "updatedAt"
       ]
@@ -153,11 +210,19 @@
   "firestore": {
     "/players/{uid}": {
       "schema": { "$ref": "#/entities/PlayerPublic" },
-      "description": "Public student leaderboard profiles without PII."
+      "description": "Public student leaderboard profiles and read module IDs without PII."
     },
     "/players/{uid}/private/state": {
       "schema": { "$ref": "#/entities/PlayerPrivateState" },
       "description": "Private student settings and per-level completion history."
+    },
+    "/tasks/{taskId}": {
+      "schema": { "$ref": "#/entities/TaskAssignment" },
+      "description": "Teacher-created Informatika assignments."
+    },
+    "/submissions/{submissionId}": {
+      "schema": { "$ref": "#/entities/TaskSubmission" },
+      "description": "Student assignment submissions and teacher grades."
     },
     "/loginLogs/{logId}": {
       "schema": { "$ref": "#/entities/LoginLog" },

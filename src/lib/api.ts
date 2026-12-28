@@ -337,8 +337,9 @@ export const api = {
           settings: { ...DEFAULT_SETTINGS },
           totalScore: 0,
           xp: 0,
-          unlockedLevel: 1,
+          unlockedLevel: 5,
           completedLevels: {},
+          readModules: [],
           loginCount: 1,
           lastLoginAt: nowIso,
           createdAt: nowIso,
@@ -378,8 +379,11 @@ export const api = {
           settings,
           totalScore: Number(data.totalScore) || 0,
           xp: Number(data.xp) || 0,
-          unlockedLevel: Math.min(5, Math.max(1, Number(data.unlockedLevel) || 1)),
+          unlockedLevel: 5,
           completedLevels,
+          readModules: Array.isArray(data.readModules)
+            ? data.readModules.filter((x: unknown): x is string => typeof x === 'string')
+            : [],
           loginCount: nextLoginCount,
           lastLoginAt: nowIso,
           createdAt: nowIso,

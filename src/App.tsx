@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { BookOpen, LogOut, Settings, X } from 'lucide-react';
+import { LogOut, Settings, X } from 'lucide-react';
 import {
   DEFAULT_SETTINGS,
   LoginLogRecord,
@@ -9,19 +9,21 @@ import {
   SheetMetadata,
 } from '../shared/types';
 import { api, LevelWithQuestions, setSessionToken } from './lib/api';
-import { testConnection } from './lib/firebase';
+import { isTeacherAdmin, testConnection } from './lib/firebase';
 import { getGoogleAccessToken, initGoogleWorkspaceAuth } from './lib/googleSheetsAuth';
 import { mpClient } from './lib/multiplayer';
 import { audioEngine } from './game/AudioEngine';
 import { AuthScreen } from './components/AuthScreen';
+import { MaterialsView } from './components/MaterialsView';
 import { LevelSelectView } from './components/LevelSelectView';
+import { TasksView } from './components/TasksView';
 import { LeaderboardView } from './components/LeaderboardView';
 import { ProfileView } from './components/ProfileView';
-import { GoogleSheetsPanel } from './components/GoogleSheetsPanel';
+import { TeacherDashboard } from './components/TeacherDashboard';
 import { SettingsModal } from './components/SettingsModal';
 import { GameStage } from './components/GameStage';
 
-type MainTab = 'levels' | 'leaderboard' | 'profile' | 'sheets';
+type MainTab = 'materials' | 'levels' | 'tasks' | 'leaderboard' | 'profile';
 
 interface ToastState {
   message: string;
@@ -30,9 +32,10 @@ interface ToastState {
 
 export default function App() {
   const [user, setUser] = useState<PlayerProfile | null>(null);
+  const [isTeacher, setIsTeacher] = useState(false);
   const [levels, setLevels] = useState<LevelWithQuestions[]>([]);
   const [sheetMeta, setSheetMeta] = useState<SheetMetadata | null>(null);
-  const [activeTab, setActiveTab] = useState<MainTab>('levels');
+  const [activeTab, setActiveTab] = useState<MainTab>('materials');
   const [settings, setSettings] = useState<PlayerSettings>({ ...DEFAULT_SETTINGS });
   const [settingsOpen, setSettingsOpen] = useState(false);
 
@@ -42,7 +45,6 @@ export default function App() {
     level: LevelWithQuestions;
     roomId: string;
   } | null>(null);
-  const [previewMaterialLevel, setPreviewMaterialLevel] = useState<LevelWithQuestions | null>(null);
   const [toast, setToast] = useState<ToastState | null>(null);
 
   const showToast = (message: string, tone: 'info' | 'success' | 'error' = 'info') => {
@@ -52,7 +54,6 @@ export default function App() {
     }, 4200);
   };
 
-  // Load public level catalog + sheet metadata + workspace auth listener + Firestore check
   useEffect(() => {
     testConnection().catch(() => {});
     api
@@ -76,15 +77,19 @@ export default function App() {
     loginLog: LoginLogRecord,
     meta: SheetMetadata | null
   ) => {
+    const teacherMode = isTeacherAdmin();
+    setIsTeacher(teacherMode);
     setUser(loggedInUser);
     setSettings(loggedInUser.settings || { ...DEFAULT_SETTINGS });
     audioEngine.updateSettings(loggedInUser.settings || { ...DEFAULT_SETTINGS });
     setSheetMeta(meta);
-    setActiveTab('levels');
-    mpClient.setProfile({ displayName: loggedInUser.displayName, kelas: loggedInUser.kelas });
-    mpClient.connect('lobby-umum');
+    setActiveTab('materials');
 
-    // Auto-log login timestamp into Google Sheets if Google token is active
+    if (!teacherMode) {
+      mpClient.setProfile({ displayName: loggedInUser.displayName, kelas: loggedInUser.kelas });
+      mpClient.connect('lobby-umum');
+    }
+
     if (getGoogleAccessToken() && meta?.spreadsheetId) {
       try {
         const res = await api.appendLoginToSheet(loginLog.id);
@@ -94,7 +99,12 @@ export default function App() {
         showToast('Login berhasil. Log masuk tersimpan di antrean Rekap Sheets.', 'info');
       }
     } else {
-      showToast(`Selamat datang, ${loggedInUser.displayName}!`, 'success');
+      showToast(
+        teacherMode
+          ? `Selamat datang di Panel Guru, ${loggedInUser.displayName}!`
+          : `Selamat datang, ${loggedInUser.displayName}!`,
+        'success'
+      );
     }
   };
 
@@ -131,6 +141,7 @@ export default function App() {
     mpClient.disconnect();
     setSessionToken(null);
     setPlayingSession(null);
+    setIsTeacher(false);
     setUser(null);
   };
 
@@ -156,6 +167,22 @@ export default function App() {
     return (
       <>
         <AuthScreen onAuthenticated={handleAuthenticated} />
+        {toast && <ToastBanner toast={toast} onClose={() => setToast(null)} />}
+      </>
+    );
+  }
+
+  // Dedicated Teacher Admin Dashboard (NOT for playing games)
+  if (isTeacher) {
+    return (
+      <>
+        <TeacherDashboard
+          teacher={user}
+          sheetMeta={sheetMeta}
+          onSheetMetaChange={setSheetMeta}
+          onLogout={handleLogout}
+          onNotify={showToast}
+        />
         {toast && <ToastBanner toast={toast} onClose={() => setToast(null)} />}
       </>
     );
@@ -193,28 +220,29 @@ export default function App() {
     );
   }
 
-  // Main Menu Workspace Shell (Strict 3-Zone Top Bar Contract)
+  // Student Workspace Shell — Separated Materi, Level (Game), Tugas, Peringkat, Profil
+  const navItems: Array<{ id: MainTab; label: string }> = [
+    { id: 'materials', label: 'Materi' },
+    { id: 'levels', label: 'Level' },
+    { id: 'tasks', label: 'Tugas' },
+    { id: 'leaderboard', label: 'Peringkat' },
+    { id: 'profile', label: 'Profil' },
+  ];
+
   return (
     <div className="min-h-screen bg-[#F4F7FB] flex flex-col">
       <header className="sticky top-0 z-30 bg-white border-b border-[#DCE5F0]">
         <div className="max-w-[1240px] mx-auto px-4 md:px-8 h-16 flex items-center justify-between gap-8">
-          {/* Zone 1: Single-line Brand Wordmark */}
           <button
             type="button"
-            onClick={() => setActiveTab('levels')}
+            onClick={() => setActiveTab('materials')}
             className="font-display text-lg font-bold tracking-tight text-[#0F172A] whitespace-nowrap shrink-0 cursor-pointer"
           >
             BESAMAG
           </button>
 
-          {/* Zone 2: Clean single-line navigation links */}
           <nav className="hidden md:flex items-center gap-7 text-sm font-medium">
-            {[
-              { id: 'levels' as const, label: 'Level' },
-              { id: 'leaderboard' as const, label: 'Peringkat' },
-              { id: 'profile' as const, label: 'Profil' },
-              { id: 'sheets' as const, label: 'Rekap Sheets' },
-            ].map((item) => (
+            {navItems.map((item) => (
               <button
                 key={item.id}
                 type="button"
@@ -233,7 +261,6 @@ export default function App() {
             ))}
           </nav>
 
-          {/* Zone 3: 1 Primary Action */}
           <div className="flex items-center shrink-0">
             <button
               type="button"
@@ -251,12 +278,7 @@ export default function App() {
 
         {/* Mobile Secondary Tab Bar */}
         <div className="md:hidden border-t border-[#E2E8F0] px-3 py-1.5 flex items-center gap-1 overflow-x-auto bg-[#F8FAFC]">
-          {[
-            { id: 'levels' as const, label: 'Level' },
-            { id: 'leaderboard' as const, label: 'Peringkat' },
-            { id: 'profile' as const, label: 'Profil' },
-            { id: 'sheets' as const, label: 'Sheets' },
-          ].map((item) => (
+          {navItems.map((item) => (
             <button
               key={item.id}
               type="button"
@@ -274,18 +296,28 @@ export default function App() {
       </header>
 
       <main className="flex-1 max-w-[1240px] w-full mx-auto px-4 md:px-8 py-8">
+        {activeTab === 'materials' && (
+          <MaterialsView
+            user={user}
+            onUserUpdate={setUser}
+            onNotify={showToast}
+            onGoToTasks={() => setActiveTab('tasks')}
+          />
+        )}
+
         {activeTab === 'levels' && (
           <LevelSelectView
             levels={levels}
             user={user}
             onPlayLevel={handlePlayLevel}
-            onOpenMaterial={setPreviewMaterialLevel}
             selectedRoomMode={selectedRoomMode}
             customRoomCode={customRoomCode}
             onRoomModeChange={setSelectedRoomMode}
             onCustomRoomChange={setCustomRoomCode}
           />
         )}
+
+        {activeTab === 'tasks' && <TasksView user={user} onNotify={showToast} />}
 
         {activeTab === 'leaderboard' && <LeaderboardView currentUserId={user.id} />}
 
@@ -311,75 +343,14 @@ export default function App() {
             </div>
           </div>
         )}
-
-        {activeTab === 'sheets' && (
-          <GoogleSheetsPanel
-            sheetMeta={sheetMeta}
-            onSheetMetaChange={setSheetMeta}
-            onNotify={showToast}
-          />
-        )}
       </main>
 
       <footer className="border-t border-[#E2E8F0] bg-white py-5 px-4 md:px-8">
         <div className="max-w-[1240px] mx-auto flex flex-col sm:flex-row items-center justify-between gap-2 text-xs text-[#64748B]">
           <span>BESAMAG · Media Pembelajaran Informatika MTsN 1 Pasuruan</span>
-          <span>5 Modul Informatika · Rekap Google Sheets Otomatis</span>
+          <span>8 Modul Materi · 5 Dunia Game · Pengumpulan Tugas Siswa</span>
         </div>
       </footer>
-
-      {/* Study Material Preview Modal from Menu */}
-      {previewMaterialLevel && (
-        <div className="fixed inset-0 z-50 bg-[#0F172A]/65 flex items-center justify-center p-4">
-          <div className="bg-white border border-[#DCE5F0] rounded-2xl max-w-2xl w-full p-6 md:p-8 space-y-5 max-h-[88vh] overflow-y-auto">
-            <div className="flex items-start justify-between gap-4">
-              <div>
-                <p className="text-xs text-[#64748B] inline-flex items-center gap-1.5">
-                  <BookOpen className="w-3.5 h-3.5 text-[#0284C7]" />
-                  Level {previewMaterialLevel.id} · {previewMaterialLevel.gradeTag}
-                </p>
-                <h3 className="font-display text-2xl font-bold text-[#0F172A] mt-1">
-                  {previewMaterialLevel.subtitle}
-                </h3>
-              </div>
-              <button
-                type="button"
-                onClick={() => setPreviewMaterialLevel(null)}
-                className="w-9 h-9 rounded-lg hover:bg-[#F1F5F9] flex items-center justify-center cursor-pointer"
-              >
-                <X className="w-5 h-5" />
-              </button>
-            </div>
-            <div className="space-y-5">
-              {previewMaterialLevel.materials.map((sec, idx) => (
-                <div key={idx} className="space-y-2 border-t border-[#E2E8F0] pt-4 first:border-t-0 first:pt-0">
-                  <h4 className="font-display text-base font-bold text-[#0F172A]">{sec.title}</h4>
-                  <p className="text-sm text-[#475569] leading-relaxed">{sec.summary}</p>
-                  <ul className="list-disc pl-5 space-y-1.5 text-sm text-[#334155]">
-                    {sec.keyPoints.map((pt, j) => (
-                      <li key={j}>{pt}</li>
-                    ))}
-                  </ul>
-                  {sec.example && (
-                    <p className="text-xs text-[#0369A1] bg-[#F0F9FF] rounded-lg px-3 py-2 mt-2">
-                      <strong>Contoh:</strong> {sec.example}
-                    </p>
-                  )}
-                </div>
-              ))}
-            </div>
-            <div className="flex justify-end gap-3 pt-2 border-t border-[#E2E8F0]">
-              <button
-                type="button"
-                onClick={() => setPreviewMaterialLevel(null)}
-                className="h-10 px-4 rounded-xl border border-[#CBD5E1] text-sm font-semibold text-[#334155] cursor-pointer"
-              >
-                Tutup
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
 
       {settingsOpen && (
         <SettingsModal

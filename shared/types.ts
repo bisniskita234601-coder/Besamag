@@ -41,9 +41,66 @@ export interface PlayerProfile {
   xp: number;
   unlockedLevel: number;
   completedLevels: Record<number, LevelProgressRecord>;
+  readModules?: string[];
   loginCount: number;
   lastLoginAt: string;
   createdAt: string;
+}
+
+export interface StudyModuleSection {
+  title: string;
+  paragraphs: string[];
+  keyPoints: string[];
+  example?: string;
+}
+
+export interface StudyGlossaryItem {
+  term: string;
+  definition: string;
+}
+
+export interface StudyModule {
+  id: string;
+  code: string;
+  title: string;
+  subtitle: string;
+  gradeTag: 'Kelas VII' | 'Kelas VIII' | 'Kelas IX' | 'Kelas VII–VIII' | 'Kelas VII–IX' | 'Kelas VIII–IX';
+  estimatedMinutes: number;
+  accentHex: string;
+  summary: string;
+  sections: StudyModuleSection[];
+  glossary: StudyGlossaryItem[];
+  madrasahTip: string;
+}
+
+export interface TaskAssignment {
+  id: string;
+  title: string;
+  moduleId: string;
+  moduleTitle: string;
+  targetKelas: string;
+  description: string;
+  dueDate: string;
+  createdAtIso: string;
+  createdByEmail?: string;
+}
+
+export interface TaskSubmission {
+  id: string;
+  taskId: string;
+  taskTitle: string;
+  userId: string;
+  username: string;
+  displayName: string;
+  kelas: string;
+  answerText: string;
+  attachmentUrl: string;
+  status: 'TERKUMPUL' | 'DINILAI';
+  score: number | null;
+  teacherFeedback: string;
+  submittedAtIso: string;
+  submittedAtWib: string;
+  gradedAtIso: string | null;
 }
 
 export interface LeaderboardEntry {
