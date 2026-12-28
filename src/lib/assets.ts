@@ -1,22 +1,22 @@
 export const GENERATED_ASSETS = {
-  heroCampus: '/src/assets/images/hero_campus_arena_1798276353032.jpg',
-  levelHardware: '/src/assets/images/level_hardware_lab_1798276356765.jpg',
-  levelNetwork: '/src/assets/images/level_network_skybridge_1798276356725.jpg',
+  heroCampus: './src/assets/images/hero_campus_arena_1798276353032.jpg',
+  levelHardware: './src/assets/images/level_hardware_lab_1798276356765.jpg',
+  levelNetwork: './src/assets/images/level_network_skybridge_1798276356725.jpg',
   avatars: [
     {
       id: 'cyber',
       label: 'Penjelajah Siber',
-      url: '/src/assets/images/avatar_student_cyber_1798276353753.jpg',
+      url: './src/assets/images/avatar_student_cyber_1798276353753.jpg',
     },
     {
       id: 'coder',
       label: 'Koder Muda',
-      url: '/src/assets/images/avatar_student_coder_1798276353855.jpg',
+      url: './src/assets/images/avatar_student_coder_1798276353855.jpg',
     },
     {
       id: 'robot',
       label: 'Bot Mentor',
-      url: '/src/assets/images/avatar_robot_mentor_1798276354343.jpg',
+      url: './src/assets/images/avatar_robot_mentor_1798276354343.jpg',
     },
   ],
 };

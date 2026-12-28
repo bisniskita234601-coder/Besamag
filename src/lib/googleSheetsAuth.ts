@@ -1,19 +1,16 @@
-import { initializeApp } from 'firebase/app';
 import {
-  getAuth,
   GoogleAuthProvider,
   onAuthStateChanged,
   signInWithPopup,
   User,
 } from 'firebase/auth';
-import firebaseConfig from '../../firebase-applet-config.json';
+import { auth } from './firebase';
 
-const app = initializeApp(firebaseConfig);
-const auth = getAuth(app);
+const basicGoogleProvider = new GoogleAuthProvider();
 
-const provider = new GoogleAuthProvider();
-provider.addScope('https://www.googleapis.com/auth/spreadsheets');
-provider.addScope('https://www.googleapis.com/auth/drive.file');
+const sheetsGoogleProvider = new GoogleAuthProvider();
+sheetsGoogleProvider.addScope('https://www.googleapis.com/auth/spreadsheets');
+sheetsGoogleProvider.addScope('https://www.googleapis.com/auth/drive.file');
 
 // Strictly in-memory token cache — never stored in localStorage or sessionStorage
 let isSigningIn = false;
@@ -21,11 +18,11 @@ let cachedAccessToken: string | null = null;
 let cachedGoogleEmail: string | null = null;
 
 export const initGoogleWorkspaceAuth = (
-  onConnected?: (user: User, token: string) => void,
+  onConnected?: (user: User, token: string | null) => void,
   onDisconnected?: () => void
 ) => {
   return onAuthStateChanged(auth, (user: User | null) => {
-    if (user && cachedAccessToken) {
+    if (user) {
       cachedGoogleEmail = user.email ?? null;
       onConnected?.(user, cachedAccessToken);
     } else if (!isSigningIn) {
@@ -36,13 +33,26 @@ export const initGoogleWorkspaceAuth = (
   });
 };
 
+export const signInWithGoogleAccount = async (): Promise<{
+  user: User;
+}> => {
+  isSigningIn = true;
+  try {
+    const result = await signInWithPopup(auth, basicGoogleProvider);
+    cachedGoogleEmail = result.user.email ?? null;
+    return { user: result.user };
+  } finally {
+    isSigningIn = false;
+  }
+};
+
 export const signInGoogleForSheets = async (): Promise<{
   user: User;
   accessToken: string;
 }> => {
   isSigningIn = true;
   try {
-    const result = await signInWithPopup(auth, provider);
+    const result = await signInWithPopup(auth, sheetsGoogleProvider);
     const credential = GoogleAuthProvider.credentialFromResult(result);
     if (!credential?.accessToken) {
       throw new Error('Token akses Google tidak diterima. Silakan coba masuk kembali.');
@@ -62,4 +72,8 @@ export const signOutGoogleWorkspace = async (): Promise<void> => {
   await auth.signOut();
   cachedAccessToken = null;
   cachedGoogleEmail = null;
+};
+
+export const clearSheetsTokenOnly = (): void => {
+  cachedAccessToken = null;
 };

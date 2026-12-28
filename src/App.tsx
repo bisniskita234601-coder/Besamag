@@ -9,6 +9,7 @@ import {
   SheetMetadata,
 } from '../shared/types';
 import { api, LevelWithQuestions, setSessionToken } from './lib/api';
+import { testConnection } from './lib/firebase';
 import { getGoogleAccessToken, initGoogleWorkspaceAuth } from './lib/googleSheetsAuth';
 import { mpClient } from './lib/multiplayer';
 import { audioEngine } from './game/AudioEngine';
@@ -51,8 +52,9 @@ export default function App() {
     }, 4200);
   };
 
-  // Load public level catalog + sheet metadata + workspace auth listener
+  // Load public level catalog + sheet metadata + workspace auth listener + Firestore check
   useEffect(() => {
+    testConnection().catch(() => {});
     api
       .getLevels()
       .then((res) => setLevels(res.levels))
@@ -79,6 +81,7 @@ export default function App() {
     audioEngine.updateSettings(loggedInUser.settings || { ...DEFAULT_SETTINGS });
     setSheetMeta(meta);
     setActiveTab('levels');
+    mpClient.setProfile({ displayName: loggedInUser.displayName, kelas: loggedInUser.kelas });
     mpClient.connect('lobby-umum');
 
     // Auto-log login timestamp into Google Sheets if Google token is active
@@ -124,6 +127,7 @@ export default function App() {
       // Ignore network errors on sign out
     }
     audioEngine.stopBgm();
+    mpClient.setProfile(null);
     mpClient.disconnect();
     setSessionToken(null);
     setPlayingSession(null);
@@ -287,7 +291,14 @@ export default function App() {
 
         {activeTab === 'profile' && (
           <div className="space-y-6">
-            <ProfileView user={user} onUserUpdate={setUser} onNotify={showToast} />
+            <ProfileView
+              user={user}
+              onUserUpdate={(nextUser) => {
+                setUser(nextUser);
+                mpClient.setProfile({ displayName: nextUser.displayName, kelas: nextUser.kelas });
+              }}
+              onNotify={showToast}
+            />
             <div className="flex justify-end">
               <button
                 type="button"

@@ -1,10 +1,27 @@
+import {
+  collection,
+  doc,
+  limit,
+  onSnapshot,
+  orderBy,
+  query,
+  serverTimestamp,
+  setDoc,
+  Unsubscribe,
+} from 'firebase/firestore';
 import { MultiplayerPlayerState, RoomChatMessage } from '../../shared/types';
-import { getSessionToken } from './api';
+import { auth, db, handleFirestoreError, OperationType } from './firebase';
 
 export type MultiplayerEvent =
   | { type: 'connected' }
   | { type: 'disconnected' }
-  | { type: 'room:state'; roomId: string; selfId: string; players: MultiplayerPlayerState[]; chat: RoomChatMessage[] }
+  | {
+      type: 'room:state';
+      roomId: string;
+      selfId: string;
+      players: MultiplayerPlayerState[];
+      chat: RoomChatMessage[];
+    }
   | { type: 'player:joined'; player: MultiplayerPlayerState }
   | { type: 'player:updated'; player: MultiplayerPlayerState }
   | { type: 'player:left'; playerId: string; roomId: string }
@@ -26,78 +43,103 @@ export type MultiplayerEvent =
 
 type Listener = (event: MultiplayerEvent) => void;
 
+function sanitizeRoomId(roomId: string): string {
+  const cleaned = roomId.toLowerCase().replace(/[^a-z0-9_-]/g, '-').slice(0, 40);
+  return cleaned || 'lobby-umum';
+}
+
+function randomMsgId(): string {
+  const bytes = new Uint8Array(6);
+  crypto.getRandomValues(bytes);
+  return `msg_${Array.from(bytes)
+    .map((b) => b.toString(16).padStart(2, '0'))
+    .join('')}`;
+}
+
 export class MultiplayerClient {
-  private ws: WebSocket | null = null;
   private listeners = new Set<Listener>();
   private currentRoom = 'lobby-umum';
-  private shouldReconnect = true;
-  private reconnectTimer: number | null = null;
-  private reconnectAttempts = 0;
+  private chatUnsub: Unsubscribe | null = null;
+  private knownChatIds = new Set<string>();
+  private activeProfile: { displayName: string; kelas: string } | null = null;
+
+  setProfile(profile: { displayName: string; kelas: string } | null) {
+    this.activeProfile = profile;
+  }
 
   connect(roomId: string) {
-    this.currentRoom = roomId;
-    this.shouldReconnect = true;
-    const token = getSessionToken();
-    if (!token) return;
-
-    if (this.ws && (this.ws.readyState === WebSocket.OPEN || this.ws.readyState === WebSocket.CONNECTING)) {
-      if (this.ws.readyState === WebSocket.OPEN) {
-        this.send({ type: 'join', token, roomId });
-      }
-      return;
-    }
-
-    const protocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
-    const url = `${protocol}//${window.location.host}/ws`;
-    const socket = new WebSocket(url);
-    this.ws = socket;
-
-    socket.onopen = () => {
-      this.reconnectAttempts = 0;
-      this.emit({ type: 'connected' });
-      const activeToken = getSessionToken();
-      if (activeToken) {
-        this.send({ type: 'join', token: activeToken, roomId: this.currentRoom });
-      }
-    };
-
-    socket.onmessage = (evt) => {
-      try {
-        const data = JSON.parse(String(evt.data)) as MultiplayerEvent;
-        this.emit(data);
-      } catch {
-        // Ignore malformed packets
-      }
-    };
-
-    socket.onclose = () => {
-      this.ws = null;
-      this.emit({ type: 'disconnected' });
-      if (this.shouldReconnect && getSessionToken()) {
-        const delay = Math.min(8000, 1000 * Math.pow(1.6, this.reconnectAttempts));
-        this.reconnectAttempts += 1;
-        this.reconnectTimer = window.setTimeout(() => {
-          this.connect(this.currentRoom);
-        }, delay);
-      }
-    };
-
-    socket.onerror = () => {
-      // Handled gracefully by onclose reconnect
-    };
+    this.switchRoom(roomId);
   }
 
   switchRoom(roomId: string) {
-    this.currentRoom = roomId;
-    const token = getSessionToken();
-    if (this.ws && this.ws.readyState === WebSocket.OPEN && token) {
-      this.send({ type: 'join', token, roomId });
-    } else {
-      this.connect(roomId);
+    const safeRoom = sanitizeRoomId(roomId);
+    this.currentRoom = safeRoom;
+    this.stopChatSubscription();
+
+    const fbUser = auth.currentUser;
+    if (!fbUser || !fbUser.emailVerified) {
+      // Offline/local static mode: emit empty room state cleanly without failing WebSocket errors
+      this.emit({
+        type: 'room:state',
+        roomId: safeRoom,
+        selfId: 'local',
+        players: [],
+        chat: [],
+      });
+      return;
     }
+
+    this.emit({ type: 'connected' });
+    this.knownChatIds.clear();
+
+    const path = `rooms/${safeRoom}/messages`;
+    const q = query(collection(db, path), orderBy('createdAt', 'desc'), limit(40));
+    let isInitial = true;
+
+    this.chatUnsub = onSnapshot(
+      q,
+      (snapshot) => {
+        const docs = snapshot.docs
+          .map((d) => {
+            const data = d.data();
+            return {
+              id: d.id,
+              roomId: safeRoom,
+              senderId: String(data.uid || ''),
+              displayName: String(data.displayName || 'Siswa'),
+              kelas: String(data.kelas || ''),
+              text: String(data.text || ''),
+              timestamp: String(data.timestamp || new Date().toISOString()),
+            } satisfies RoomChatMessage;
+          })
+          .reverse();
+
+        if (isInitial) {
+          isInitial = false;
+          for (const m of docs) this.knownChatIds.add(m.id);
+          this.emit({
+            type: 'room:state',
+            roomId: safeRoom,
+            selfId: fbUser.uid,
+            players: [],
+            chat: docs,
+          });
+        } else {
+          for (const m of docs) {
+            if (!this.knownChatIds.has(m.id)) {
+              this.knownChatIds.add(m.id);
+              this.emit({ type: 'chat:message', message: m });
+            }
+          }
+        }
+      },
+      (error) => {
+        handleFirestoreError(error, OperationType.LIST, path);
+      }
+    );
   }
 
-  sendMove(payload: {
+  sendMove(_payload: {
     x: number;
     y: number;
     z: number;
@@ -105,19 +147,54 @@ export class MultiplayerClient {
     moving: boolean;
     jumping: boolean;
   }) {
-    this.send({ type: 'player:move', ...payload });
+    // High-frequency 3D position sync is skipped in free Firestore mode to protect daily free-tier write quotas.
   }
 
-  sendEmote(emote: 'wave' | 'cheer' | 'idea') {
-    this.send({ type: 'player:emote', emote });
+  sendEmote(_emote: 'wave' | 'cheer' | 'idea') {
+    // Handled locally in GameStage animation
   }
 
-  sendStatus(status: MultiplayerPlayerState['status']) {
-    this.send({ type: 'player:status', status });
+  sendStatus(_status: MultiplayerPlayerState['status']) {
+    // Handled locally
   }
 
   sendChat(text: string) {
-    this.send({ type: 'chat:send', text });
+    const clean = text.trim().slice(0, 160);
+    if (!clean) return;
+    const nowIso = new Date().toISOString();
+    const fbUser = auth.currentUser;
+    const displayName = (this.activeProfile?.displayName || fbUser?.displayName || 'Siswa').slice(0, 40);
+    const kelas = (this.activeProfile?.kelas || 'MTsN 1').slice(0, 30);
+
+    if (!fbUser || !fbUser.emailVerified) {
+      this.emit({
+        type: 'chat:message',
+        message: {
+          id: randomMsgId(),
+          roomId: this.currentRoom,
+          senderId: 'local',
+          displayName,
+          kelas,
+          text: clean,
+          timestamp: nowIso,
+        },
+      });
+      return;
+    }
+
+    const msgId = randomMsgId();
+    const path = `rooms/${this.currentRoom}/messages/${msgId}`;
+    setDoc(doc(db, 'rooms', this.currentRoom, 'messages', msgId), {
+      uid: fbUser.uid,
+      roomId: this.currentRoom,
+      displayName,
+      kelas,
+      text: clean,
+      timestamp: nowIso,
+      createdAt: serverTimestamp(),
+    }).catch((error) => {
+      handleFirestoreError(error, OperationType.CREATE, path);
+    });
   }
 
   subscribe(listener: Listener): () => void {
@@ -128,20 +205,14 @@ export class MultiplayerClient {
   }
 
   disconnect() {
-    this.shouldReconnect = false;
-    if (this.reconnectTimer !== null) {
-      window.clearTimeout(this.reconnectTimer);
-      this.reconnectTimer = null;
-    }
-    if (this.ws) {
-      this.ws.close();
-      this.ws = null;
-    }
+    this.stopChatSubscription();
+    this.emit({ type: 'disconnected' });
   }
 
-  private send(obj: Record<string, unknown>) {
-    if (this.ws && this.ws.readyState === WebSocket.OPEN) {
-      this.ws.send(JSON.stringify(obj));
+  private stopChatSubscription() {
+    if (this.chatUnsub) {
+      this.chatUnsub();
+      this.chatUnsub = null;
     }
   }
 

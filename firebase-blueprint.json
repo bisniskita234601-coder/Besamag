@@ -1,0 +1,179 @@
+{
+  "entities": {
+    "PlayerPublic": {
+      "title": "PlayerPublic",
+      "description": "Public student profile displayed on the school leaderboard (no email or password).",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "username": { "type": "string", "minLength": 2, "maxLength": 32 },
+        "displayName": { "type": "string", "minLength": 2, "maxLength": 40 },
+        "kelas": { "type": "string", "minLength": 2, "maxLength": 30 },
+        "avatarId": { "type": "string", "enum": ["cyber", "coder", "robot"] },
+        "photoUrl": { "type": "string", "maxLength": 300 },
+        "customization": { "type": "object" },
+        "unlockedLevel": { "type": "number" },
+        "totalScore": { "type": "number" },
+        "totalStars": { "type": "number" },
+        "completedCount": { "type": "number" },
+        "xp": { "type": "number" },
+        "loginCount": { "type": "number" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "uid",
+        "username",
+        "displayName",
+        "kelas",
+        "avatarId",
+        "customization",
+        "unlockedLevel",
+        "totalScore",
+        "totalStars",
+        "completedCount",
+        "xp",
+        "loginCount",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "PlayerPrivateState": {
+      "title": "PlayerPrivateState",
+      "description": "Private player preferences and completed level records owned strictly by the user.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "completedLevels": { "type": "object" },
+        "settings": { "type": "object" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "completedLevels", "settings", "updatedAt"]
+    },
+    "LoginLog": {
+      "title": "LoginLog",
+      "description": "Audit log record for student sign-in timestamp.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "username": { "type": "string", "minLength": 1, "maxLength": 32 },
+        "displayName": { "type": "string", "minLength": 1, "maxLength": 40 },
+        "kelas": { "type": "string", "minLength": 1, "maxLength": 30 },
+        "loginTimeIso": { "type": "string", "minLength": 10, "maxLength": 40 },
+        "loginTimeWib": { "type": "string", "minLength": 8, "maxLength": 60 },
+        "userAgent": { "type": "string", "maxLength": 160 },
+        "sheetSynced": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "uid",
+        "username",
+        "displayName",
+        "kelas",
+        "loginTimeIso",
+        "loginTimeWib",
+        "userAgent",
+        "sheetSynced",
+        "createdAt"
+      ]
+    },
+    "ScoreLog": {
+      "title": "ScoreLog",
+      "description": "Audit log record for completed quiz level scores.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "username": { "type": "string", "minLength": 1, "maxLength": 32 },
+        "displayName": { "type": "string", "minLength": 1, "maxLength": 40 },
+        "kelas": { "type": "string", "minLength": 1, "maxLength": 30 },
+        "levelId": { "type": "number" },
+        "levelTitle": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "topic": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "correctCount": { "type": "number" },
+        "totalQuestions": { "type": "number" },
+        "shardsCollected": { "type": "number" },
+        "levelScore": { "type": "number" },
+        "totalScore": { "type": "number" },
+        "status": { "type": "string", "enum": ["LULUS", "MENGULANG"] },
+        "recordedAtIso": { "type": "string", "minLength": 10, "maxLength": 40 },
+        "recordedAtWib": { "type": "string", "minLength": 8, "maxLength": 60 },
+        "sheetSynced": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "uid",
+        "username",
+        "displayName",
+        "kelas",
+        "levelId",
+        "levelTitle",
+        "topic",
+        "correctCount",
+        "totalQuestions",
+        "shardsCollected",
+        "levelScore",
+        "totalScore",
+        "status",
+        "recordedAtIso",
+        "recordedAtWib",
+        "sheetSynced",
+        "createdAt"
+      ]
+    },
+    "SheetConfig": {
+      "title": "SheetConfig",
+      "description": "Linked Google Sheets metadata managed exclusively by the teacher admin.",
+      "type": "object",
+      "properties": {
+        "spreadsheetId": { "type": "string", "minLength": 15, "maxLength": 120, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "spreadsheetUrl": { "type": "string", "minLength": 10, "maxLength": 240 },
+        "title": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "lastSyncedAt": { "type": "string", "maxLength": 40 },
+        "connectedByEmail": { "type": "string", "maxLength": 120 },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["spreadsheetId", "spreadsheetUrl", "title", "updatedAt"]
+    },
+    "RoomChatMessage": {
+      "title": "RoomChatMessage",
+      "description": "Chat message inside a live study room.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "roomId": { "type": "string", "minLength": 1, "maxLength": 40, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "displayName": { "type": "string", "minLength": 1, "maxLength": 40 },
+        "kelas": { "type": "string", "minLength": 1, "maxLength": 30 },
+        "text": { "type": "string", "minLength": 1, "maxLength": 160 },
+        "timestamp": { "type": "string", "minLength": 10, "maxLength": 40 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "roomId", "displayName", "kelas", "text", "timestamp", "createdAt"]
+    }
+  },
+  "firestore": {
+    "/players/{uid}": {
+      "schema": { "$ref": "#/entities/PlayerPublic" },
+      "description": "Public student leaderboard profiles without PII."
+    },
+    "/players/{uid}/private/state": {
+      "schema": { "$ref": "#/entities/PlayerPrivateState" },
+      "description": "Private student settings and per-level completion history."
+    },
+    "/loginLogs/{logId}": {
+      "schema": { "$ref": "#/entities/LoginLog" },
+      "description": "Student login history synced to Google Sheets."
+    },
+    "/scoreLogs/{logId}": {
+      "schema": { "$ref": "#/entities/ScoreLog" },
+      "description": "Student quiz score history synced to Google Sheets."
+    },
+    "/sheetConfig/{configId}": {
+      "schema": { "$ref": "#/entities/SheetConfig" },
+      "description": "Teacher-managed Google Spreadsheet connection metadata."
+    },
+    "/rooms/{roomId}/messages/{messageId}": {
+      "schema": { "$ref": "#/entities/RoomChatMessage" },
+      "description": "In-game room chat messages."
+    }
+  }
+}

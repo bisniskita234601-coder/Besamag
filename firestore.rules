@@ -1,0 +1,295 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global Safety Net (Default Deny)
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // ---------- Reusable Primitives ----------
+    function incoming() { return request.resource.data; }
+    function existing() { return resource.data; }
+    function isSignedIn() { return request.auth != null; }
+    function isVerified() { return isSignedIn() && request.auth.token.email_verified == true; }
+    function isOwner(uid) { return isVerified() && request.auth.uid == uid; }
+    function isAdmin() {
+      return isVerified() && request.auth.token.email == 'bisniskita234601@gmail.com';
+    }
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+    function isSafeString(val, minLen, maxLen) {
+      return val is string && val.size() >= minLen && val.size() <= maxLen;
+    }
+    function isSafeOptionalUrl(data, field, maxLen) {
+      return !(field in data) || data[field] == null || (
+        data[field] is string &&
+        data[field].size() <= maxLen &&
+        (data[field].size() == 0 || data[field].matches('^https://.+'))
+      );
+    }
+    function isValidCustomization(c) {
+      return c is map &&
+        c.keys().hasAll(['style', 'skinColor', 'outfitColor', 'hairColor', 'accentColor', 'accessory']) &&
+        c.keys().hasOnly(['style', 'skinColor', 'outfitColor', 'hairColor', 'accentColor', 'accessory']) &&
+        c.style in ['explorer', 'coder', 'robot'] &&
+        c.accessory in ['none', 'glasses', 'headphones', 'cap', 'antenna'] &&
+        isSafeString(c.skinColor, 4, 16) &&
+        isSafeString(c.outfitColor, 4, 16) &&
+        isSafeString(c.hairColor, 4, 16) &&
+        isSafeString(c.accentColor, 4, 16);
+    }
+    function isValidSettings(s) {
+      return s is map &&
+        s.keys().hasAll(['masterVolume', 'sfxVolume', 'bgmVolume', 'muted', 'gameSpeed']) &&
+        s.keys().hasOnly(['masterVolume', 'sfxVolume', 'bgmVolume', 'muted', 'gameSpeed']) &&
+        s.masterVolume is number && s.masterVolume >= 0 && s.masterVolume <= 100 &&
+        s.sfxVolume is number && s.sfxVolume >= 0 && s.sfxVolume <= 100 &&
+        s.bgmVolume is number && s.bgmVolume >= 0 && s.bgmVolume <= 100 &&
+        s.muted is bool &&
+        s.gameSpeed is number && s.gameSpeed >= 0.6 && s.gameSpeed <= 1.5;
+    }
+
+    // ---------- Entity Validation Blueprints ----------
+    function isValidPlayerPublic(data, targetUid) {
+      return data.keys().hasAll([
+          'uid', 'username', 'displayName', 'kelas', 'avatarId', 'customization',
+          'unlockedLevel', 'totalScore', 'totalStars', 'completedCount', 'xp',
+          'loginCount', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'uid', 'username', 'displayName', 'kelas', 'avatarId', 'photoUrl',
+          'customization', 'unlockedLevel', 'totalScore', 'totalStars',
+          'completedCount', 'xp', 'loginCount', 'createdAt', 'updatedAt'
+        ]) &&
+        data.uid == targetUid &&
+        isValidId(data.uid) &&
+        isSafeString(data.username, 2, 32) &&
+        isSafeString(data.displayName, 2, 40) &&
+        isSafeString(data.kelas, 2, 30) &&
+        data.avatarId in ['cyber', 'coder', 'robot'] &&
+        isSafeOptionalUrl(data, 'photoUrl', 300) &&
+        isValidCustomization(data.customization) &&
+        data.unlockedLevel is number && data.unlockedLevel >= 1 && data.unlockedLevel <= 5 &&
+        data.totalScore is number && data.totalScore >= 0 && data.totalScore <= 100000 &&
+        data.totalStars is number && data.totalStars >= 0 && data.totalStars <= 15 &&
+        data.completedCount is number && data.completedCount >= 0 && data.completedCount <= 5 &&
+        data.xp is number && data.xp >= 0 && data.xp <= 1000000 &&
+        data.loginCount is number && data.loginCount >= 1 && data.loginCount <= 1000000 &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidPlayerPrivateState(data, targetUid) {
+      return data.keys().hasAll(['uid', 'completedLevels', 'settings', 'updatedAt']) &&
+        data.keys().hasOnly(['uid', 'completedLevels', 'settings', 'updatedAt']) &&
+        data.uid == targetUid &&
+        isValidId(data.uid) &&
+        data.completedLevels is map &&
+        data.completedLevels.keys().size() <= 5 &&
+        isValidSettings(data.settings) &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidLoginLog(data) {
+      return data.keys().hasAll([
+          'uid', 'username', 'displayName', 'kelas', 'loginTimeIso',
+          'loginTimeWib', 'userAgent', 'sheetSynced', 'createdAt'
+        ]) &&
+        data.keys().hasOnly([
+          'uid', 'username', 'displayName', 'kelas', 'loginTimeIso',
+          'loginTimeWib', 'userAgent', 'sheetSynced', 'createdAt'
+        ]) &&
+        isValidId(data.uid) &&
+        isSafeString(data.username, 1, 32) &&
+        isSafeString(data.displayName, 1, 40) &&
+        isSafeString(data.kelas, 1, 30) &&
+        isSafeString(data.loginTimeIso, 10, 40) &&
+        isSafeString(data.loginTimeWib, 8, 60) &&
+        isSafeString(data.userAgent, 0, 160) &&
+        data.sheetSynced is bool &&
+        data.createdAt is timestamp;
+    }
+
+    function isValidScoreLog(data) {
+      return data.keys().hasAll([
+          'uid', 'username', 'displayName', 'kelas', 'levelId', 'levelTitle',
+          'topic', 'correctCount', 'totalQuestions', 'shardsCollected',
+          'levelScore', 'totalScore', 'status', 'recordedAtIso',
+          'recordedAtWib', 'sheetSynced', 'createdAt'
+        ]) &&
+        data.keys().hasOnly([
+          'uid', 'username', 'displayName', 'kelas', 'levelId', 'levelTitle',
+          'topic', 'correctCount', 'totalQuestions', 'shardsCollected',
+          'levelScore', 'totalScore', 'status', 'recordedAtIso',
+          'recordedAtWib', 'sheetSynced', 'createdAt'
+        ]) &&
+        isValidId(data.uid) &&
+        isSafeString(data.username, 1, 32) &&
+        isSafeString(data.displayName, 1, 40) &&
+        isSafeString(data.kelas, 1, 30) &&
+        data.levelId is number && data.levelId >= 1 && data.levelId <= 5 &&
+        isSafeString(data.levelTitle, 1, 80) &&
+        isSafeString(data.topic, 1, 100) &&
+        data.correctCount is number && data.correctCount >= 0 && data.correctCount <= 20 &&
+        data.totalQuestions is number && data.totalQuestions >= 1 && data.totalQuestions <= 20 &&
+        data.shardsCollected is number && data.shardsCollected >= 0 && data.shardsCollected <= 20 &&
+        data.levelScore is number && data.levelScore >= 0 && data.levelScore <= 10000 &&
+        data.totalScore is number && data.totalScore >= 0 && data.totalScore <= 100000 &&
+        data.status in ['LULUS', 'MENGULANG'] &&
+        isSafeString(data.recordedAtIso, 10, 40) &&
+        isSafeString(data.recordedAtWib, 8, 60) &&
+        data.sheetSynced is bool &&
+        data.createdAt is timestamp;
+    }
+
+    function isValidSheetConfig(data) {
+      return data.keys().hasAll(['spreadsheetId', 'spreadsheetUrl', 'title', 'updatedAt']) &&
+        data.keys().hasOnly(['spreadsheetId', 'spreadsheetUrl', 'title', 'lastSyncedAt', 'connectedByEmail', 'updatedAt']) &&
+        data.spreadsheetId is string && data.spreadsheetId.size() >= 15 && data.spreadsheetId.size() <= 120 &&
+        data.spreadsheetId.matches('^[a-zA-Z0-9_\\-]+$') &&
+        isSafeString(data.spreadsheetUrl, 10, 240) &&
+        data.spreadsheetUrl.matches('^https://.+') &&
+        isSafeString(data.title, 1, 120) &&
+        (!('lastSyncedAt' in data) || data.lastSyncedAt == null || isSafeString(data.lastSyncedAt, 0, 40)) &&
+        (!('connectedByEmail' in data) || data.connectedByEmail == null || isSafeString(data.connectedByEmail, 0, 120)) &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidRoomChatMessage(data, roomId) {
+      return data.keys().hasAll(['uid', 'roomId', 'displayName', 'kelas', 'text', 'timestamp', 'createdAt']) &&
+        data.keys().hasOnly(['uid', 'roomId', 'displayName', 'kelas', 'text', 'timestamp', 'createdAt']) &&
+        isValidId(data.uid) &&
+        data.roomId == roomId &&
+        isValidId(data.roomId) &&
+        isSafeString(data.displayName, 1, 40) &&
+        isSafeString(data.kelas, 1, 30) &&
+        isSafeString(data.text, 1, 160) &&
+        isSafeString(data.timestamp, 10, 40) &&
+        data.createdAt is timestamp;
+    }
+
+    // ---------- Public Leaderboard Profiles (No PII) ----------
+    match /players/{uid} {
+      allow get: if isVerified() && isValidId(uid);
+      allow list: if isVerified() && resource.data.uid is string && resource.data.totalScore >= 0;
+
+      allow create: if isOwner(uid) &&
+        isValidId(uid) &&
+        isValidPlayerPublic(incoming(), uid) &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+
+      allow update: if isOwner(uid) &&
+        isValidId(uid) &&
+        isValidPlayerPublic(incoming(), uid) &&
+        incoming().uid == existing().uid &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        (
+          (incoming().diff(existing()).affectedKeys().hasOnly([
+            'displayName', 'kelas', 'avatarId', 'photoUrl', 'customization', 'updatedAt'
+          ])) ||
+          (incoming().diff(existing()).affectedKeys().hasOnly([
+            'unlockedLevel', 'totalScore', 'totalStars', 'completedCount', 'xp', 'updatedAt'
+          ])) ||
+          (incoming().diff(existing()).affectedKeys().hasOnly([
+            'loginCount', 'updatedAt'
+          ]))
+        );
+
+      allow delete: if false;
+
+      // Private user state (settings & per-level progress)
+      match /private/state {
+        allow get: if isOwner(uid) && isValidId(uid);
+        allow list: if false;
+
+        allow create: if isOwner(uid) &&
+          isValidId(uid) &&
+          isValidPlayerPrivateState(incoming(), uid) &&
+          incoming().updatedAt == request.time;
+
+        allow update: if isOwner(uid) &&
+          isValidId(uid) &&
+          isValidPlayerPrivateState(incoming(), uid) &&
+          incoming().uid == existing().uid &&
+          incoming().updatedAt == request.time &&
+          incoming().diff(existing()).affectedKeys().hasOnly(['completedLevels', 'settings', 'updatedAt']);
+
+        allow delete: if false;
+      }
+    }
+
+    // ---------- Login Audit Logs ----------
+    match /loginLogs/{logId} {
+      allow get: if isVerified() && isValidId(logId) && (existing().uid == request.auth.uid || isAdmin());
+      allow list: if isVerified() && (resource.data.uid == request.auth.uid || isAdmin());
+
+      allow create: if isVerified() &&
+        isValidId(logId) &&
+        isValidLoginLog(incoming()) &&
+        incoming().uid == request.auth.uid &&
+        incoming().sheetSynced == false &&
+        incoming().createdAt == request.time;
+
+      allow update: if isVerified() &&
+        isValidId(logId) &&
+        isValidLoginLog(incoming()) &&
+        (existing().uid == request.auth.uid || isAdmin()) &&
+        incoming().uid == existing().uid &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['sheetSynced']);
+
+      allow delete: if false;
+    }
+
+    // ---------- Score Audit Logs ----------
+    match /scoreLogs/{logId} {
+      allow get: if isVerified() && isValidId(logId) && (existing().uid == request.auth.uid || isAdmin());
+      allow list: if isVerified() && (resource.data.uid == request.auth.uid || isAdmin());
+
+      allow create: if isVerified() &&
+        isValidId(logId) &&
+        isValidScoreLog(incoming()) &&
+        incoming().uid == request.auth.uid &&
+        incoming().sheetSynced == false &&
+        incoming().createdAt == request.time;
+
+      allow update: if isVerified() &&
+        isValidId(logId) &&
+        isValidScoreLog(incoming()) &&
+        (existing().uid == request.auth.uid || isAdmin()) &&
+        incoming().uid == existing().uid &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['sheetSynced']);
+
+      allow delete: if false;
+    }
+
+    // ---------- Teacher-Only Google Sheet Metadata ----------
+    match /sheetConfig/{configId} {
+      allow get: if isAdmin() && isValidId(configId);
+      allow list: if false;
+      allow create: if isAdmin() && isValidId(configId) && isValidSheetConfig(incoming()) && incoming().updatedAt == request.time;
+      allow update: if isAdmin() && isValidId(configId) && isValidSheetConfig(incoming()) && incoming().updatedAt == request.time &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['spreadsheetId', 'spreadsheetUrl', 'title', 'lastSyncedAt', 'connectedByEmail', 'updatedAt']);
+      allow delete: if isAdmin() && isValidId(configId);
+    }
+
+    // ---------- Live Study Room Chat ----------
+    match /rooms/{roomId}/messages/{messageId} {
+      allow get: if isVerified() && isValidId(roomId) && isValidId(messageId);
+      allow list: if isVerified() && resource.data.roomId is string && resource.data.roomId == roomId;
+
+      allow create: if isVerified() &&
+        isValidId(roomId) &&
+        isValidId(messageId) &&
+        isValidRoomChatMessage(incoming(), roomId) &&
+        incoming().uid == request.auth.uid &&
+        incoming().createdAt == request.time;
+
+      allow update, delete: if false;
+    }
+  }
+}
