@@ -18,6 +18,9 @@
         "completedCount": { "type": "number" },
         "xp": { "type": "number" },
         "readModules": { "type": "array" },
+        "role": { "type": "string", "enum": ["siswa", "guru"] },
+        "nomorInduk": { "type": "string", "maxLength": 24 },
+        "profileCompleted": { "type": "boolean" },
         "loginCount": { "type": "number" },
         "createdAt": { "type": "string", "format": "date-time" },
         "updatedAt": { "type": "string", "format": "date-time" }

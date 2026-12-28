@@ -5,9 +5,11 @@ import {
   ClipboardList,
   ExternalLink,
   FileSpreadsheet,
+  Info,
   LogOut,
   Plus,
   RefreshCw,
+  Settings,
   Trash2,
   Trophy,
   X,
@@ -20,6 +22,8 @@ import {
 } from '../../shared/types';
 import { INFORMATIKA_MODULES, STUDENT_KELAS_OPTIONS } from '../../shared/materials';
 import { learningApi, StudentReadingReportRow } from '../lib/learningApi';
+import { getAuthMode } from '../lib/api';
+import { isTeacherAdmin } from '../lib/firebase';
 import { LeaderboardView } from './LeaderboardView';
 import { GoogleSheetsPanel } from './GoogleSheetsPanel';
 
@@ -27,6 +31,7 @@ interface TeacherDashboardProps {
   teacher: PlayerProfile;
   sheetMeta: SheetMetadata | null;
   onSheetMetaChange: (meta: SheetMetadata | null) => void;
+  onOpenSettings: () => void;
   onLogout: () => void;
   onNotify: (msg: string, tone?: 'info' | 'success' | 'error') => void;
 }
@@ -37,9 +42,12 @@ export function TeacherDashboard({
   teacher,
   sheetMeta,
   onSheetMetaChange,
+  onOpenSettings,
   onLogout,
   onNotify,
 }: TeacherDashboardProps) {
+  const authMode = getAuthMode();
+  const isCloudAdmin = authMode === 'cloud' && isTeacherAdmin();
   const [activeTab, setActiveTab] = useState<TeacherTab>('reading');
   const [students, setStudents] = useState<StudentReadingReportRow[]>([]);
   const [tasks, setTasks] = useState<TaskAssignment[]>([]);
@@ -184,14 +192,24 @@ export function TeacherDashboard({
             })}
           </nav>
 
-          <button
-            type="button"
-            onClick={onLogout}
-            className="h-9 px-3.5 rounded-lg border border-[#FECACA] text-[#B91C1C] hover:bg-[#FEF2F2] text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer whitespace-nowrap shrink-0"
-          >
-            <LogOut className="w-3.5 h-3.5" />
-            Keluar
-          </button>
+          <div className="flex items-center gap-2 shrink-0">
+            <button
+              type="button"
+              onClick={onOpenSettings}
+              className="h-9 px-3 rounded-lg bg-[#0F172A] hover:bg-[#1E293B] text-white text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
+            >
+              <Settings className="w-3.5 h-3.5" />
+              <span className="hidden sm:inline">Pengaturan</span>
+            </button>
+            <button
+              type="button"
+              onClick={onLogout}
+              className="h-9 px-3 rounded-lg border border-[#FECACA] text-[#B91C1C] hover:bg-[#FEF2F2] text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
+            >
+              <LogOut className="w-3.5 h-3.5" />
+              Keluar
+            </button>
+          </div>
         </div>
 
         {/* Mobile Tab Strip */}
@@ -222,9 +240,16 @@ export function TeacherDashboard({
         {/* Compact Overview Banner */}
         <div className="bg-white border border-[#DCE5F0] rounded-2xl p-6 flex flex-col lg:flex-row lg:items-center justify-between gap-6">
           <div className="space-y-1">
-            <p className="text-xs font-medium text-[#059669]">
-              Dashboard Pengelolaan Guru · MTsN 1 Pasuruan
-            </p>
+            <div className="flex flex-wrap items-center gap-2">
+              <p className="text-xs font-medium text-[#059669]">
+                Dashboard Pengelolaan Guru · MTsN 1 Pasuruan
+              </p>
+              {teacher.nomorInduk && (
+                <span className="font-mono text-[11px] font-semibold text-[#065F46] bg-[#ECFDF5] border border-[#A7F3D0] px-2 py-0.5 rounded-md">
+                  NIP: {teacher.nomorInduk}
+                </span>
+              )}
+            </div>
             <h1 className="font-display text-2xl font-bold text-[#0F172A]">
               Selamat datang, {teacher.displayName}
             </h1>
@@ -234,7 +259,7 @@ export function TeacherDashboard({
           </div>
           <div className="grid grid-cols-3 gap-6 shrink-0 border-t lg:border-t-0 lg:border-l border-[#E2E8F0] pt-4 lg:pt-0 lg:pl-6">
             <div>
-              <p className="text-xs text-[#64748B]">Siswa Cloud</p>
+              <p className="text-xs text-[#64748B]">{isCloudAdmin ? 'Siswa Cloud' : 'Siswa Terdata'}</p>
               <p className="font-display text-2xl font-bold tabular-nums text-[#0F172A]">
                 {students.length}
               </p>
@@ -253,6 +278,24 @@ export function TeacherDashboard({
             </div>
           </div>
         </div>
+
+        {/* Helpful Mode Notice Banner for NIP Local or Non-Admin Cloud Teachers */}
+        {!isCloudAdmin && (
+          <div className="bg-[#FFFBEB] border border-[#FDE68A] rounded-xl p-4 flex items-start gap-3 text-xs text-[#92400E] leading-relaxed">
+            <Info className="w-4 h-4 shrink-0 mt-0.5 text-[#D97706]" />
+            <div>
+              {authMode === 'local' ? (
+                <p>
+                  <strong>Mode Guru Lokal (Nomor Induk / NIP):</strong> Anda sedang melihat daftar siswa, progres baca materi, dan pengumpulan tugas yang tersimpan di <strong>perangkat ini</strong>. Untuk memantau pengumpulan tugas online dari semua HP siswa sekaligus, masuk menggunakan akun Google admin utama (<strong>bisniskita234601@gmail.com</strong>).
+                </p>
+              ) : (
+                <p>
+                  <strong>Mode Guru Google:</strong> Anda dapat melihat rekap baca materi semua siswa online. Demi keamanan privasi, daftar seluruh pengumpulan tugas lintas-HP siswa dan pembuatan tugas online hanya terbuka untuk akun Google admin utama (<strong>bisniskita234601@gmail.com</strong>).
+                </p>
+              )}
+            </div>
+          </div>
+        )}
 
         {/* TAB 1: READING PROGRESS REPORT */}
         {activeTab === 'reading' && (
@@ -290,7 +333,9 @@ export function TeacherDashboard({
                 <div className="p-10 text-center text-sm text-[#64748B]">Memuat data siswa...</div>
               ) : filteredStudents.length === 0 ? (
                 <div className="p-10 text-center text-sm text-[#64748B]">
-                  Belum ada siswa yang masuk dengan Google di filter ini.
+                  {authMode === 'local'
+                    ? 'Belum ada siswa yang masuk/terdaftar di perangkat ini pada filter tersebut.'
+                    : 'Belum ada siswa yang masuk dengan Google di filter ini.'}
                 </div>
               ) : (
                 <table className="w-full text-sm text-left">

@@ -8,12 +8,13 @@ import {
   ScoreLogRecord,
   SheetMetadata,
 } from '../shared/types';
-import { api, LevelWithQuestions, setSessionToken } from './lib/api';
+import { api, getAuthMode, LevelWithQuestions, setSessionToken } from './lib/api';
 import { isTeacherAdmin, testConnection } from './lib/firebase';
 import { getGoogleAccessToken, initGoogleWorkspaceAuth } from './lib/googleSheetsAuth';
 import { mpClient } from './lib/multiplayer';
 import { audioEngine } from './game/AudioEngine';
 import { AuthScreen } from './components/AuthScreen';
+import { ProfileSetupModal } from './components/ProfileSetupModal';
 import { MaterialsView } from './components/MaterialsView';
 import { LevelSelectView } from './components/LevelSelectView';
 import { TasksView } from './components/TasksView';
@@ -77,7 +78,7 @@ export default function App() {
     loginLog: LoginLogRecord,
     meta: SheetMetadata | null
   ) => {
-    const teacherMode = isTeacherAdmin();
+    const teacherMode = isTeacherAdmin() || loggedInUser.role === 'guru';
     setIsTeacher(teacherMode);
     setUser(loggedInUser);
     setSettings(loggedInUser.settings || { ...DEFAULT_SETTINGS });
@@ -85,9 +86,17 @@ export default function App() {
     setSheetMeta(meta);
     setActiveTab('materials');
 
-    if (!teacherMode) {
+    const needsGoogleOnboarding =
+      getAuthMode() === 'cloud' && !loggedInUser.profileCompleted;
+
+    if (!teacherMode && !needsGoogleOnboarding) {
       mpClient.setProfile({ displayName: loggedInUser.displayName, kelas: loggedInUser.kelas });
       mpClient.connect('lobby-umum');
+    }
+
+    if (needsGoogleOnboarding) {
+      showToast('Silakan lengkapi nama lengkap dan pilih peran Siswa atau Guru.', 'info');
+      return;
     }
 
     if (getGoogleAccessToken() && meta?.spreadsheetId) {
@@ -106,6 +115,22 @@ export default function App() {
         'success'
       );
     }
+  };
+
+  const handleOnboardingComplete = (updatedUser: PlayerProfile) => {
+    const teacherMode = isTeacherAdmin() || updatedUser.role === 'guru';
+    setIsTeacher(teacherMode);
+    setUser(updatedUser);
+    if (!teacherMode) {
+      mpClient.setProfile({ displayName: updatedUser.displayName, kelas: updatedUser.kelas });
+      mpClient.connect('lobby-umum');
+    }
+    showToast(
+      teacherMode
+        ? `Identitas tersimpan. Selamat datang di Panel Guru, ${updatedUser.displayName}!`
+        : `Identitas tersimpan. Selamat belajar, ${updatedUser.displayName}!`,
+      'success'
+    );
   };
 
   const handleScoreRecorded = async (scoreLog: ScoreLogRecord) => {
@@ -172,6 +197,20 @@ export default function App() {
     );
   }
 
+  // Mandatory post-Google-login onboarding: require full name & Siswa / Guru role
+  if (getAuthMode() === 'cloud' && !user.profileCompleted) {
+    return (
+      <>
+        <ProfileSetupModal
+          user={user}
+          onComplete={handleOnboardingComplete}
+          onLogout={handleLogout}
+        />
+        {toast && <ToastBanner toast={toast} onClose={() => setToast(null)} />}
+      </>
+    );
+  }
+
   // Dedicated Teacher Admin Dashboard (NOT for playing games)
   if (isTeacher) {
     return (
@@ -180,9 +219,20 @@ export default function App() {
           teacher={user}
           sheetMeta={sheetMeta}
           onSheetMetaChange={setSheetMeta}
+          onOpenSettings={() => setSettingsOpen(true)}
           onLogout={handleLogout}
           onNotify={showToast}
         />
+        {settingsOpen && (
+          <SettingsModal
+            user={user}
+            settings={settings}
+            onChange={setSettings}
+            onSave={handleSaveSettings}
+            onClose={() => setSettingsOpen(false)}
+            onNotify={showToast}
+          />
+        )}
         {toast && <ToastBanner toast={toast} onClose={() => setToast(null)} />}
       </>
     );
@@ -209,10 +259,12 @@ export default function App() {
         />
         {settingsOpen && (
           <SettingsModal
+            user={user}
             settings={settings}
             onChange={setSettings}
             onSave={handleSaveSettings}
             onClose={() => setSettingsOpen(false)}
+            onNotify={showToast}
           />
         )}
         {toast && <ToastBanner toast={toast} onClose={() => setToast(null)} />}
@@ -354,10 +406,12 @@ export default function App() {
 
       {settingsOpen && (
         <SettingsModal
+          user={user}
           settings={settings}
           onChange={setSettings}
           onSave={handleSaveSettings}
           onClose={() => setSettingsOpen(false)}
+          onNotify={showToast}
         />
       )}
 

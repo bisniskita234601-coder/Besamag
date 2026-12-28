@@ -25,6 +25,7 @@ import {
   QuizQuestionPublic,
   ScoreLogRecord,
   SheetMetadata,
+  UserRole,
   formatWib,
 } from '../../shared/types';
 import {
@@ -304,6 +305,9 @@ export const api = {
           username: defaultUsername,
           displayName: defaultDisplayName.length >= 2 ? defaultDisplayName : 'Siswa MTsN 1',
           kelas: isTeacherAdmin() ? 'Guru MTsN 1 Pasuruan' : 'VII A',
+          role: 'siswa' as UserRole,
+          nomorInduk: '',
+          profileCompleted: false,
           avatarId: 'cyber' as const,
           photoUrl: defaultPhoto,
           customization: { ...DEFAULT_CUSTOMIZATION },
@@ -331,6 +335,9 @@ export const api = {
           username: publicDoc.username,
           displayName: publicDoc.displayName,
           kelas: publicDoc.kelas,
+          role: 'siswa',
+          nomorInduk: '',
+          profileCompleted: false,
           avatarId: publicDoc.avatarId,
           customAvatarUrl: loadCustomAvatarCache(uid) || defaultPhoto || null,
           customization: publicDoc.customization,
@@ -373,6 +380,9 @@ export const api = {
           username: String(data.username || defaultUsername),
           displayName: String(data.displayName || defaultDisplayName),
           kelas: String(data.kelas || 'VII A'),
+          role: data.role === 'guru' ? 'guru' : 'siswa',
+          nomorInduk: typeof data.nomorInduk === 'string' ? data.nomorInduk : '',
+          profileCompleted: data.profileCompleted === true,
           avatarId: sanitizeAvatarId(data.avatarId),
           customAvatarUrl: cachedPhoto || (data.photoUrl ? String(data.photoUrl) : null),
           customization: sanitizeCustomization(data.customization),
@@ -458,6 +468,9 @@ export const api = {
       username: cleanUsername,
       displayName: (payload.displayName.trim() || cleanUsername).slice(0, 40),
       kelas: (payload.kelas.trim() || 'VII A').slice(0, 30),
+      role: 'siswa',
+      nomorInduk: '',
+      profileCompleted: true,
       avatarId: 'cyber',
       customAvatarUrl: null,
       customization: { ...DEFAULT_CUSTOMIZATION },
@@ -544,6 +557,228 @@ export const api = {
     };
   },
 
+  // ---------- Teacher Login Using Nomor Induk (NIP — No Google Required) ----------
+  loginTeacherWithNip: async (payload: {
+    fullName: string;
+    nip: string;
+    password: string;
+  }) => {
+    const cleanName = payload.fullName.trim().slice(0, 40);
+    const cleanNip = payload.nip.replace(/\D/g, '');
+    if (!/^\d{8,20}$/.test(cleanNip)) {
+      throw new Error('Nomor Induk / NIP harus berisi 8–20 digit angka.');
+    }
+    if (payload.password.length < 6) {
+      throw new Error('Kata sandi minimal 6 karakter.');
+    }
+
+    const dbData = loadLocalDb();
+    const nipUsername = `nip_${cleanNip}`;
+    let user = dbData.users.find(
+      (u) => u.username === nipUsername || (u.role === 'guru' && u.nomorInduk === cleanNip)
+    );
+    const nowIso = new Date().toISOString();
+
+    if (user) {
+      const candidateHash = await hashLocalPassword(payload.password, user.passwordSalt);
+      if (candidateHash !== user.passwordHash) {
+        throw new Error('Kata sandi guru salah. Gunakan menu Reset Sandi jika lupa.');
+      }
+      user.loginCount += 1;
+      user.lastLoginAt = nowIso;
+      user.role = 'guru';
+      user.nomorInduk = cleanNip;
+      user.kelas = 'Guru MTsN 1 Pasuruan';
+      user.profileCompleted = true;
+      if (cleanName.length >= 3) {
+        user.displayName = cleanName;
+      }
+    } else {
+      if (cleanName.length < 3) {
+        throw new Error('Masukkan Nama Lengkap Guru (minimal 3 karakter).');
+      }
+      const userId = randomId('guru');
+      const salt = randomId('salt');
+      const passwordHash = await hashLocalPassword(payload.password, salt);
+      user = {
+        id: userId,
+        username: nipUsername,
+        displayName: cleanName,
+        kelas: 'Guru MTsN 1 Pasuruan',
+        role: 'guru',
+        nomorInduk: cleanNip,
+        profileCompleted: true,
+        avatarId: 'coder',
+        customAvatarUrl: null,
+        customization: { ...DEFAULT_CUSTOMIZATION },
+        settings: { ...DEFAULT_SETTINGS },
+        totalScore: 0,
+        xp: 0,
+        unlockedLevel: 5,
+        completedLevels: {},
+        loginCount: 1,
+        lastLoginAt: nowIso,
+        createdAt: nowIso,
+        passwordSalt: salt,
+        passwordHash,
+      };
+      dbData.users.push(user);
+    }
+
+    const loginLog: LoginLogRecord = {
+      id: randomId('log'),
+      userId: user.id,
+      username: user.username,
+      displayName: user.displayName,
+      kelas: user.kelas,
+      loginTimeIso: nowIso,
+      loginTimeWib: formatWib(nowIso),
+      userAgent: (navigator.userAgent || 'Browser').slice(0, 150),
+      sheetSynced: false,
+    };
+
+    dbData.loginLogs.unshift(loginLog);
+    if (dbData.loginLogs.length > 300) dbData.loginLogs = dbData.loginLogs.slice(0, 300);
+    saveLocalDb(dbData);
+
+    activeMode = 'local';
+    activeLocalUserId = user.id;
+    sessionToken = `local_${user.id}`;
+    return {
+      token: sessionToken,
+      user: stripPassword(user),
+      loginLog,
+      sheetMeta: loadLocalSheetMeta(),
+    };
+  },
+
+  // ---------- Mandatory Post-Google Onboarding (Nama Lengkap + Siswa / Guru) ----------
+  completeGoogleOnboarding: async (payload: {
+    role: UserRole;
+    displayName: string;
+    kelas: string;
+    nomorInduk: string;
+  }): Promise<{ user: PlayerProfile }> => {
+    if (activeMode !== 'cloud' || !auth.currentUser) {
+      throw new Error('Hanya berlaku untuk akun Google yang sedang aktif.');
+    }
+    const cleanName = payload.displayName.trim().slice(0, 40);
+    if (cleanName.length < 3) {
+      throw new Error('Nama lengkap minimal 3 karakter.');
+    }
+    const cleanRole: UserRole = payload.role === 'guru' ? 'guru' : 'siswa';
+    const cleanNip = cleanRole === 'guru' ? payload.nomorInduk.replace(/\D/g, '') : '';
+    if (cleanRole === 'guru' && !/^\d{8,20}$/.test(cleanNip)) {
+      throw new Error('Nomor Induk / NIP guru harus berisi 8–20 digit angka.');
+    }
+    const cleanKelas =
+      cleanRole === 'guru'
+        ? 'Guru MTsN 1 Pasuruan'
+        : (payload.kelas.trim() || 'VII A').slice(0, 30);
+
+    const uid = auth.currentUser.uid;
+    const path = `players/${uid}`;
+    try {
+      const playerRef = doc(db, 'players', uid);
+      const [playerSnap, privateSnap] = await Promise.all([
+        getDoc(playerRef),
+        getDoc(doc(db, 'players', uid, 'private', 'state')),
+      ]);
+      await updateDoc(playerRef, {
+        displayName: cleanName,
+        kelas: cleanKelas,
+        role: cleanRole,
+        nomorInduk: cleanNip,
+        profileCompleted: true,
+        updatedAt: serverTimestamp(),
+      });
+
+      const prev = playerSnap.data() || {};
+      const pData = privateSnap.exists() ? privateSnap.data() : {};
+      return {
+        user: {
+          id: uid,
+          username: String(prev.username || 'siswa'),
+          displayName: cleanName,
+          kelas: cleanKelas,
+          role: cleanRole,
+          nomorInduk: cleanNip,
+          profileCompleted: true,
+          avatarId: sanitizeAvatarId(prev.avatarId),
+          customAvatarUrl: loadCustomAvatarCache(uid) || (prev.photoUrl ? String(prev.photoUrl) : null),
+          customization: sanitizeCustomization(prev.customization),
+          settings: sanitizeSettings(pData.settings),
+          totalScore: Number(prev.totalScore) || 0,
+          xp: Number(prev.xp) || 0,
+          unlockedLevel: 5,
+          completedLevels: (pData.completedLevels || {}) as Record<number, LevelProgressRecord>,
+          readModules: Array.isArray(prev.readModules)
+            ? prev.readModules.filter((x: unknown): x is string => typeof x === 'string')
+            : [],
+          loginCount: Number(prev.loginCount) || 1,
+          lastLoginAt: new Date().toISOString(),
+          createdAt: new Date().toISOString(),
+        },
+      };
+    } catch (error) {
+      handleFirestoreError(error, OperationType.UPDATE, path);
+    }
+  },
+
+  // ---------- Local Account Password Change & Reset ----------
+  changeLocalPassword: async (oldPassword: string, newPassword: string): Promise<void> => {
+    if (activeMode !== 'local' || !activeLocalUserId) {
+      throw new Error('Ganti sandi di aplikasi hanya untuk akun lokal / Guru NIP.');
+    }
+    if (newPassword.length < 6) {
+      throw new Error('Kata sandi baru minimal 6 karakter.');
+    }
+    const dbData = loadLocalDb();
+    const user = ensureLocalUser(dbData);
+    const candidateHash = await hashLocalPassword(oldPassword, user.passwordSalt);
+    if (candidateHash !== user.passwordHash) {
+      throw new Error('Kata sandi lama tidak sesuai.');
+    }
+    const newSalt = randomId('salt');
+    const newHash = await hashLocalPassword(newPassword, newSalt);
+    user.passwordSalt = newSalt;
+    user.passwordHash = newHash;
+    saveLocalDb(dbData);
+  },
+
+  resetLocalPassword: async (
+    identifier: string,
+    newPassword: string
+  ): Promise<{ username: string; displayName: string; role: UserRole }> => {
+    const raw = identifier.trim().toLowerCase();
+    const digitsOnly = identifier.replace(/\D/g, '');
+    if (!raw) {
+      throw new Error('Masukkan Username siswa atau Nomor Induk (NIP) guru.');
+    }
+    if (newPassword.length < 6) {
+      throw new Error('Kata sandi baru minimal 6 karakter.');
+    }
+    const dbData = loadLocalDb();
+    const user = dbData.users.find(
+      (u) =>
+        u.username === raw ||
+        (digitsOnly.length >= 8 && (u.username === `nip_${digitsOnly}` || u.nomorInduk === digitsOnly))
+    );
+    if (!user) {
+      throw new Error('Akun dengan username / Nomor Induk tersebut belum terdaftar di perangkat ini.');
+    }
+    const newSalt = randomId('salt');
+    const newHash = await hashLocalPassword(newPassword, newSalt);
+    user.passwordSalt = newSalt;
+    user.passwordHash = newHash;
+    saveLocalDb(dbData);
+    return {
+      username: user.username,
+      displayName: user.displayName,
+      role: user.role === 'guru' ? 'guru' : 'siswa',
+    };
+  },
+
   logout: async () => {
     if (activeMode === 'cloud') {
       await signOutGoogleWorkspace().catch(() => {});
@@ -607,14 +842,20 @@ export const api = {
             username: String(prev.username || 'siswa'),
             displayName: nextName,
             kelas: nextKelas,
+            role: prev.role === 'guru' ? 'guru' : 'siswa',
+            nomorInduk: typeof prev.nomorInduk === 'string' ? prev.nomorInduk : '',
+            profileCompleted: prev.profileCompleted === true,
             avatarId: cleanAvatarId,
             customAvatarUrl: loadCustomAvatarCache(uid) || safePhoto || null,
             customization: cleanCustom,
             settings: sanitizeSettings(pData.settings),
             totalScore: Number(prev.totalScore) || 0,
             xp: Number(prev.xp) || 0,
-            unlockedLevel: Math.min(5, Math.max(1, Number(prev.unlockedLevel) || 1)),
+            unlockedLevel: 5,
             completedLevels: (pData.completedLevels || {}) as Record<number, LevelProgressRecord>,
+            readModules: Array.isArray(prev.readModules)
+              ? prev.readModules.filter((x: unknown): x is string => typeof x === 'string')
+              : [],
             loginCount: Number(prev.loginCount) || 1,
             lastLoginAt: new Date().toISOString(),
             createdAt: new Date().toISOString(),
@@ -661,14 +902,20 @@ export const api = {
             username: String(pub.username || 'siswa'),
             displayName: String(pub.displayName || 'Siswa'),
             kelas: String(pub.kelas || 'VII A'),
+            role: pub.role === 'guru' ? 'guru' : 'siswa',
+            nomorInduk: typeof pub.nomorInduk === 'string' ? pub.nomorInduk : '',
+            profileCompleted: pub.profileCompleted === true,
             avatarId: sanitizeAvatarId(pub.avatarId),
             customAvatarUrl: loadCustomAvatarCache(uid) || (pub.photoUrl ? String(pub.photoUrl) : null),
             customization: sanitizeCustomization(pub.customization),
             settings: cleanSettings,
             totalScore: Number(pub.totalScore) || 0,
             xp: Number(pub.xp) || 0,
-            unlockedLevel: Math.min(5, Math.max(1, Number(pub.unlockedLevel) || 1)),
+            unlockedLevel: 5,
             completedLevels: (pData.completedLevels || {}) as Record<number, LevelProgressRecord>,
+            readModules: Array.isArray(pub.readModules)
+              ? pub.readModules.filter((x: unknown): x is string => typeof x === 'string')
+              : [],
             loginCount: Number(pub.loginCount) || 1,
             lastLoginAt: new Date().toISOString(),
             createdAt: new Date().toISOString(),
@@ -831,14 +1078,20 @@ export const api = {
           username: scoreLog.username,
           displayName: scoreLog.displayName,
           kelas: scoreLog.kelas,
+          role: pub.role === 'guru' ? 'guru' : 'siswa',
+          nomorInduk: typeof pub.nomorInduk === 'string' ? pub.nomorInduk : '',
+          profileCompleted: pub.profileCompleted === true,
           avatarId: sanitizeAvatarId(pub.avatarId),
           customAvatarUrl: loadCustomAvatarCache(uid) || (pub.photoUrl ? String(pub.photoUrl) : null),
           customization: sanitizeCustomization(pub.customization),
           settings: sanitizeSettings(pData.settings),
           totalScore: totals.totalScore,
           xp: nextXp,
-          unlockedLevel: nextUnlocked,
+          unlockedLevel: 5,
           completedLevels,
+          readModules: Array.isArray(pub.readModules)
+            ? pub.readModules.filter((x: unknown): x is string => typeof x === 'string')
+            : [],
           loginCount: Number(pub.loginCount) || 1,
           lastLoginAt: nowIso,
           createdAt: nowIso,

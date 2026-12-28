@@ -29,6 +29,7 @@ import { getAuthMode } from './api';
 const LOCAL_READS_KEY = 'besamag_read_modules_v1';
 const LOCAL_TASKS_KEY = 'besamag_tasks_v1';
 const LOCAL_SUBMISSIONS_KEY = 'besamag_submissions_v1';
+const LOCAL_DB_KEY = 'besamag_local_db_v1';
 
 const VALID_MODULE_IDS = new Set(INFORMATIKA_MODULES.map((m) => m.id));
 
@@ -195,6 +196,7 @@ export const learningApi = {
         const q = query(collection(db, path), where('totalScore', '>=', 0), limit(100));
         const snap = await getDocs(q);
         return snap.docs
+          .filter((d) => d.data().role !== 'guru')
           .map((d) => {
             const data = d.data();
             return {
@@ -215,7 +217,34 @@ export const learningApi = {
         handleFirestoreError(error, OperationType.LIST, path);
       }
     }
-    return [];
+
+    // Local mode (e.g., Teacher logged in via Nomor Induk / NIP on this device)
+    try {
+      const raw = localStorage.getItem(LOCAL_DB_KEY);
+      if (!raw) return [];
+      const parsed = JSON.parse(raw) as { users?: Array<Record<string, unknown>> };
+      const users = Array.isArray(parsed.users) ? parsed.users : [];
+      const readMap = loadLocalReadMap();
+      return users
+        .filter((u) => u.role !== 'guru' && !String(u.username || '').startsWith('nip_'))
+        .map((u) => {
+          const id = String(u.id || '');
+          const completed = (u.completedLevels || {}) as Record<string, unknown>;
+          return {
+            uid: id,
+            username: String(u.username || 'siswa'),
+            displayName: String(u.displayName || 'Siswa'),
+            kelas: String(u.kelas || 'VII A'),
+            readModules: Array.isArray(readMap[id]) ? readMap[id] : [],
+            totalScore: Number(u.totalScore) || 0,
+            completedLevelsCount: Object.keys(completed).length,
+            loginCount: Number(u.loginCount) || 0,
+          };
+        })
+        .sort((a, b) => a.kelas.localeCompare(b.kelas) || a.displayName.localeCompare(b.displayName));
+    } catch {
+      return [];
+    }
   },
 
   // ---------- Assignments (Tasks) ----------
@@ -256,9 +285,6 @@ export const learningApi = {
     description: string;
     dueDate: string;
   }): Promise<TaskAssignment> {
-    if (!isTeacherAdmin()) {
-      throw new Error('Hanya akun guru yang dapat membuat tugas baru.');
-    }
     const cleanTitle = payload.title.trim().slice(0, 100);
     const cleanDesc = payload.description.trim().slice(0, 1000);
     if (cleanTitle.length < 2) throw new Error('Judul tugas minimal 2 karakter.');
@@ -276,39 +302,58 @@ export const learningApi = {
       description: cleanDesc,
       dueDate: payload.dueDate.trim().slice(0, 30),
       createdAtIso: nowIso,
-      createdByEmail: auth.currentUser?.email || '',
+      createdByEmail: auth.currentUser?.email || 'guru-nip-lokal',
     };
 
-    const path = `tasks/${taskId}`;
-    try {
-      await setDoc(doc(db, 'tasks', taskId), {
-        title: task.title,
-        moduleId: task.moduleId,
-        moduleTitle: task.moduleTitle,
-        targetKelas: task.targetKelas,
-        description: task.description,
-        dueDate: task.dueDate,
-        createdAtIso: task.createdAtIso,
-        createdByEmail: task.createdByEmail,
-        createdAt: serverTimestamp(),
-      });
-    } catch (error) {
-      handleFirestoreError(error, OperationType.CREATE, path);
+    if (getAuthMode() === 'cloud' && isTeacherAdmin()) {
+      const path = `tasks/${taskId}`;
+      try {
+        await setDoc(doc(db, 'tasks', taskId), {
+          title: task.title,
+          moduleId: task.moduleId,
+          moduleTitle: task.moduleTitle,
+          targetKelas: task.targetKelas,
+          description: task.description,
+          dueDate: task.dueDate,
+          createdAtIso: task.createdAtIso,
+          createdByEmail: task.createdByEmail,
+          createdAt: serverTimestamp(),
+        });
+      } catch (error) {
+        handleFirestoreError(error, OperationType.CREATE, path);
+      }
+      return task;
     }
 
+    if (getAuthMode() === 'cloud' && !isTeacherAdmin()) {
+      throw new Error(
+        'Untuk membuat tugas online bagi semua siswa, masuk dengan akun Google admin utama (bisniskita234601@gmail.com).'
+      );
+    }
+
+    const tasks = loadLocalTasks();
+    tasks.unshift(task);
+    saveLocalTasks(tasks);
     return task;
   },
 
   async deleteTask(taskId: string): Promise<void> {
-    if (!isTeacherAdmin()) {
-      throw new Error('Hanya akun guru yang dapat menghapus tugas.');
+    if (getAuthMode() === 'cloud' && isTeacherAdmin()) {
+      const path = `tasks/${taskId}`;
+      try {
+        await deleteDoc(doc(db, 'tasks', taskId));
+      } catch (error) {
+        handleFirestoreError(error, OperationType.DELETE, path);
+      }
+      return;
     }
-    const path = `tasks/${taskId}`;
-    try {
-      await deleteDoc(doc(db, 'tasks', taskId));
-    } catch (error) {
-      handleFirestoreError(error, OperationType.DELETE, path);
+
+    if (getAuthMode() === 'cloud' && !isTeacherAdmin()) {
+      throw new Error('Hanya akun Google admin utama yang dapat menghapus tugas online.');
     }
+
+    const tasks = loadLocalTasks().filter((t) => t.id !== taskId);
+    saveLocalTasks(tasks);
   },
 
   // ---------- Student Task Submissions ----------
@@ -475,23 +520,38 @@ export const learningApi = {
     submissionId: string,
     payload: { score: number; teacherFeedback: string }
   ): Promise<void> {
-    if (!isTeacherAdmin()) {
-      throw new Error('Hanya akun guru yang dapat memberi nilai tugas.');
-    }
     const cleanScore = Math.min(100, Math.max(0, Math.round(Number(payload.score) || 0)));
     const cleanFeedback = payload.teacherFeedback.trim().slice(0, 500);
     const nowIso = new Date().toISOString();
-    const path = `submissions/${submissionId}`;
-    try {
-      await updateDoc(doc(db, 'submissions', submissionId), {
-        status: 'DINILAI',
-        score: cleanScore,
-        teacherFeedback: cleanFeedback,
-        gradedAtIso: nowIso,
-        updatedAt: serverTimestamp(),
-      });
-    } catch (error) {
-      handleFirestoreError(error, OperationType.UPDATE, path);
+
+    if (getAuthMode() === 'cloud' && isTeacherAdmin()) {
+      const path = `submissions/${submissionId}`;
+      try {
+        await updateDoc(doc(db, 'submissions', submissionId), {
+          status: 'DINILAI',
+          score: cleanScore,
+          teacherFeedback: cleanFeedback,
+          gradedAtIso: nowIso,
+          updatedAt: serverTimestamp(),
+        });
+      } catch (error) {
+        handleFirestoreError(error, OperationType.UPDATE, path);
+      }
+      return;
+    }
+
+    if (getAuthMode() === 'cloud' && !isTeacherAdmin()) {
+      throw new Error('Untuk menilai tugas online semua siswa, masuk dengan akun Google admin utama.');
+    }
+
+    const subs = loadLocalSubmissions();
+    const target = subs.find((s) => s.id === submissionId);
+    if (target) {
+      target.status = 'DINILAI';
+      target.score = cleanScore;
+      target.teacherFeedback = cleanFeedback;
+      target.gradedAtIso = nowIso;
+      saveLocalSubmissions(subs);
     }
   },
 

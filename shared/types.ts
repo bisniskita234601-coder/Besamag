@@ -28,11 +28,16 @@ export interface LevelProgressRecord {
   completedAt: string;
 }
 
+export type UserRole = 'siswa' | 'guru';
+
 export interface PlayerProfile {
   id: string;
   username: string;
   displayName: string;
-  kelas: string; // e.g., "VII A", "VIII B", "IX MTs"
+  kelas: string; // e.g., "VII A", "VIII B", "Guru MTsN 1 Pasuruan"
+  role?: UserRole;
+  nomorInduk?: string;
+  profileCompleted?: boolean;
   avatarId: string;
   customAvatarUrl: string | null;
   customization: CharacterCustomization;

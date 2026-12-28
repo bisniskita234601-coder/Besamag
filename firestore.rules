@@ -68,7 +68,8 @@ service cloud.firestore {
         data.keys().hasOnly([
           'uid', 'username', 'displayName', 'kelas', 'avatarId', 'photoUrl',
           'customization', 'unlockedLevel', 'totalScore', 'totalStars',
-          'completedCount', 'xp', 'readModules', 'loginCount', 'createdAt', 'updatedAt'
+          'completedCount', 'xp', 'readModules', 'role', 'nomorInduk',
+          'profileCompleted', 'loginCount', 'createdAt', 'updatedAt'
         ]) &&
         data.uid == targetUid &&
         isValidId(data.uid) &&
@@ -79,6 +80,9 @@ service cloud.firestore {
         isSafeOptionalUrl(data, 'photoUrl', 300) &&
         isValidCustomization(data.customization) &&
         isValidModuleList(data) &&
+        (!('role' in data) || data.role in ['siswa', 'guru']) &&
+        (!('nomorInduk' in data) || (data.nomorInduk is string && data.nomorInduk.size() <= 24)) &&
+        (!('profileCompleted' in data) || data.profileCompleted is bool) &&
         data.unlockedLevel is number && data.unlockedLevel >= 1 && data.unlockedLevel <= 5 &&
         data.totalScore is number && data.totalScore >= 0 && data.totalScore <= 100000 &&
         data.totalStars is number && data.totalStars >= 0 && data.totalStars <= 15 &&
@@ -247,6 +251,9 @@ service cloud.firestore {
         (
           (incoming().diff(existing()).affectedKeys().hasOnly([
             'displayName', 'kelas', 'avatarId', 'photoUrl', 'customization', 'updatedAt'
+          ])) ||
+          (incoming().diff(existing()).affectedKeys().hasOnly([
+            'displayName', 'kelas', 'role', 'nomorInduk', 'profileCompleted', 'updatedAt'
           ])) ||
           (incoming().diff(existing()).affectedKeys().hasOnly([
             'unlockedLevel', 'totalScore', 'totalStars', 'completedCount', 'xp', 'updatedAt'
