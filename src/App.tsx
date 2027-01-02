@@ -9,6 +9,7 @@ import {
   SheetMetadata,
 } from '../shared/types';
 import { api, getAuthMode, LevelWithQuestions, setSessionToken } from './lib/api';
+import { DEVELOPER_NAME } from './lib/assets';
 import { isTeacherAdmin, testConnection } from './lib/firebase';
 import {
   consumeGoogleRedirectResult,
@@ -421,7 +422,9 @@ export default function App() {
       <footer className="border-t border-[#E2E8F0] bg-white py-5 px-4 md:px-8">
         <div className="max-w-[1240px] mx-auto flex flex-col sm:flex-row items-center justify-between gap-2 text-xs text-[#64748B]">
           <span>BESAMAG · Media Pembelajaran Informatika MTsN 1 Pasuruan</span>
-          <span>8 Modul Materi · 5 Dunia Game · Pengumpulan Tugas Siswa</span>
+          <span>
+            Dikembangkan oleh <strong className="text-[#0F172A]">{DEVELOPER_NAME}</strong>
+          </span>
         </div>
       </footer>
 

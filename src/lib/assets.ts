@@ -1,3 +1,10 @@
+export const BRAND_LOGOS = {
+  umsida: './assets/aistudio/logo_umsida__1__240f9ede.png',
+  mtsn: './assets/aistudio/1000911346-removebg_e5bba1ee.png',
+};
+
+export const DEVELOPER_NAME = 'MOCH. RAFLI ILHAMI AZZURIL';
+
 export const GENERATED_ASSETS = {
   heroCampus: './src/assets/images/hero_campus_arena_1798276353032.jpg',
   levelHardware: './src/assets/images/level_hardware_lab_1798276356765.jpg',

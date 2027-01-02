@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { BookOpen, Globe2, Trophy, UserPlus, LogIn, ShieldCheck, KeyRound, X } from 'lucide-react';
-import { GENERATED_ASSETS } from '../lib/assets';
+import { BRAND_LOGOS, DEVELOPER_NAME, GENERATED_ASSETS } from '../lib/assets';
 import { api, setSessionToken } from '../lib/api';
 import { LoginLogRecord, PlayerProfile, SheetMetadata } from '../../shared/types';
 import { STUDENT_KELAS_OPTIONS } from '../../shared/materials';
@@ -146,6 +146,22 @@ export function AuthScreen({ onAuthenticated }: AuthScreenProps) {
             className="w-full h-full object-cover object-center lg:h-full"
           />
           <div className="absolute inset-0 bg-gradient-to-t from-[#0F172A]/88 via-[#0F172A]/30 to-transparent" />
+          {/* Official Institutional Logos */}
+          <div className="absolute top-5 left-5 right-5 flex items-center justify-between gap-3">
+            <div className="inline-flex items-center gap-3.5 bg-white/95 backdrop-blur-xs px-4 py-2 rounded-2xl shadow-md border border-white/60">
+              <img
+                src={BRAND_LOGOS.umsida}
+                alt="Logo Universitas Muhammadiyah Sidoarjo"
+                className="h-11 w-11 md:h-12 md:w-12 object-contain shrink-0"
+              />
+              <div className="w-px h-8 bg-slate-300" />
+              <img
+                src={BRAND_LOGOS.mtsn}
+                alt="Logo MTsN 1 Pasuruan"
+                className="h-11 w-11 md:h-12 md:w-12 object-contain shrink-0"
+              />
+            </div>
+          </div>
           <div className="absolute bottom-0 left-0 right-0 p-6 md:p-10 text-white">
             <p className="text-xs font-medium tracking-wide text-[#BAE6FD] mb-2">
               MTsN 1 Pasuruan · Informatika Kelas VII–IX
@@ -466,6 +482,15 @@ export function AuthScreen({ onAuthenticated }: AuthScreenProps) {
               ? 'Masuk NIP tidak memerlukan akun Google dan langsung membuka Panel Guru untuk mengecek pengumpulan tugas di perangkat ini. Untuk rekap online semua HP siswa, gunakan akun Google admin.'
               : 'Pendaftaran akun baru hanya untuk siswa. Guru dapat masuk lewat tab Guru (NIP) atau tombol Google.'}
           </p>
+
+          <div className="mt-5 pt-4 border-t border-[#E2E8F0] text-center">
+            <p className="text-[11px] uppercase tracking-wider text-[#64748B] font-medium">
+              Dikembangkan oleh
+            </p>
+            <p className="mt-0.5 text-xs font-bold tracking-wide text-[#0F172A]">
+              {DEVELOPER_NAME}
+            </p>
+          </div>
         </div>
       </div>
 
