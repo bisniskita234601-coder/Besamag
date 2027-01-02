@@ -46,7 +46,7 @@ export default function App() {
   const [settingsOpen, setSettingsOpen] = useState(false);
 
   const [selectedRoomMode, setSelectedRoomMode] = useState<'level' | 'lobby'>('level');
-  const [customRoomCode, setCustomRoomCode] = useState('kelas-8a');
+  const [customRoomCode, setCustomRoomCode] = useState('kelas-7a');
   const [playingSession, setPlayingSession] = useState<{
     level: LevelWithQuestions;
     roomId: string;

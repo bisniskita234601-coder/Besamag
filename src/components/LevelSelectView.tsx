@@ -141,7 +141,7 @@ export function LevelSelectView({
             onChange={(e) =>
               onCustomRoomChange(e.target.value.toLowerCase().replace(/[^a-z0-9_-]/g, '').slice(0, 20))
             }
-            placeholder="misal: kelas-8a"
+            placeholder="misal: kelas-7a"
             aria-label="Kode ruang multiplayer"
             className="h-10 px-3.5 rounded-xl border border-[#CBD5E1] bg-white text-sm font-mono text-[#0F172A] w-full sm:w-52 focus:outline-none focus:border-[#0284C7]"
           />

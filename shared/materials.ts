@@ -4,12 +4,14 @@ export const STUDENT_KELAS_OPTIONS = [
   'VII A',
   'VII B',
   'VII C',
-  'VIII A',
-  'VIII B',
-  'VIII C',
-  'IX A',
-  'IX B',
-  'IX C',
+  'VII D',
+  'VII E',
+  'VII F',
+  'VII G',
+  'VII H',
+  'VII I',
+  'VII J',
+  'VII K',
 ] as const;
 
 export const INFORMATIKA_MODULES: StudyModule[] = [

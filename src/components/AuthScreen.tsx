@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { BookOpen, Globe2, Trophy, UserPlus, LogIn, ShieldCheck, KeyRound, X } from 'lucide-react';
+import { BookOpen, Globe2, Trophy, UserPlus, LogIn, ShieldCheck, KeyRound, Sparkles, X } from 'lucide-react';
 import { BRAND_LOGOS, DEVELOPER_NAME, GENERATED_ASSETS } from '../lib/assets';
 import { api, setSessionToken } from '../lib/api';
 import { LoginLogRecord, PlayerProfile, SheetMetadata } from '../../shared/types';
@@ -138,61 +138,70 @@ export function AuthScreen({ onAuthenticated }: AuthScreenProps) {
     <div className="min-h-screen bg-[#F4F7FB] flex items-center justify-center p-4 md:p-8">
       <div className="w-full max-w-[1140px] grid grid-cols-1 lg:grid-cols-12 items-stretch bg-white border border-[#DCE5F0] rounded-2xl overflow-hidden shadow-sm">
         {/* Left: Sunlit 3D Campus Visual Anchor */}
-        <div className="lg:col-span-7 relative min-h-[280px] lg:min-h-[620px] bg-[#0F172A] overflow-hidden">
+        <div className="lg:col-span-7 relative min-h-[400px] lg:min-h-[650px] bg-[#0F172A] overflow-hidden flex flex-col justify-between gap-10 p-6 md:p-10">
           <img
             src={GENERATED_ASSETS.heroCampus}
             alt="Kampus 3D BESAMAG MTsN 1 Pasuruan"
             referrerPolicy="no-referrer"
-            className="w-full h-full object-cover object-center lg:h-full"
+            className="absolute inset-0 w-full h-full object-cover object-center"
           />
-          <div className="absolute inset-0 bg-gradient-to-t from-[#0F172A]/88 via-[#0F172A]/30 to-transparent" />
-          {/* Official Institutional Logos */}
-          <div className="absolute top-5 left-5 right-5 flex items-center justify-between gap-3">
-            <div className="inline-flex items-center gap-3.5 bg-white/95 backdrop-blur-xs px-4 py-2 rounded-2xl shadow-md border border-white/60">
-              <img
-                src={BRAND_LOGOS.umsida}
-                alt="Logo Universitas Muhammadiyah Sidoarjo"
-                className="h-11 w-11 md:h-12 md:w-12 object-contain shrink-0"
-              />
-              <div className="w-px h-8 bg-slate-300" />
-              <img
-                src={BRAND_LOGOS.mtsn}
-                alt="Logo MTsN 1 Pasuruan"
-                className="h-11 w-11 md:h-12 md:w-12 object-contain shrink-0"
-              />
+          <div className="absolute inset-0 bg-gradient-to-b from-[#0F172A]/65 via-[#0F172A]/45 to-[#0F172A]/92" />
+
+          {/* Top: Transparent PNG Logos (No White Background, Never Overlapping Title) */}
+          <div className="relative z-10 flex items-center gap-4">
+            <img
+              src={BRAND_LOGOS.umsida}
+              alt="Logo Universitas Muhammadiyah Sidoarjo"
+              className="h-14 w-14 sm:h-16 sm:w-16 md:h-20 md:w-20 object-contain shrink-0 drop-shadow-[0_4px_12px_rgba(0,0,0,0.55)]"
+            />
+            <div className="w-px h-10 sm:h-12 bg-white/40 shrink-0" />
+            <img
+              src={BRAND_LOGOS.mtsn}
+              alt="Logo MTsN 1 Pasuruan"
+              className="h-14 w-14 sm:h-16 sm:w-16 md:h-20 md:w-20 object-contain shrink-0 drop-shadow-[0_4px_12px_rgba(0,0,0,0.55)]"
+            />
+            <div className="hidden sm:block text-white/95 drop-shadow-[0_2px_6px_rgba(0,0,0,0.5)]">
+              <p className="text-[11px] uppercase tracking-[0.14em] text-[#BAE6FD] font-semibold">
+                Kolaborasi Pendidikan
+              </p>
+              <p className="text-xs md:text-sm font-bold leading-snug">
+                UMSIDA × MTsN 1 Pasuruan
+              </p>
             </div>
           </div>
-          <div className="absolute bottom-0 left-0 right-0 p-6 md:p-10 text-white">
-            <p className="text-xs font-medium tracking-wide text-[#BAE6FD] mb-2">
-              MTsN 1 Pasuruan · Informatika Kelas VII–IX
+
+          {/* Bottom: Title, Description & Highlights */}
+          <div className="relative z-10 text-white">
+            <p className="text-xs font-semibold tracking-wide text-[#BAE6FD] mb-2 drop-shadow-xs">
+              MTsN 1 Pasuruan · Informatika Kelas VII A–K
             </p>
-            <h1 className="font-display text-3xl md:text-4xl font-bold leading-tight text-balance">
+            <h1 className="font-display text-3xl sm:text-4xl md:text-5xl font-bold leading-tight text-balance drop-shadow-sm">
               BESAMAG
             </h1>
-            <p className="mt-3 text-sm md:text-base text-slate-200 max-w-xl leading-relaxed">
-              Media belajar dan game edukasi Informatika 3D khusus MTsN 1 Pasuruan. Pelajari 8 modul materi lengkap, kumpulkan tugas siswa, dan mainkan semua 5 level permainan secara bebas.
+            <p className="mt-3 text-sm md:text-base text-slate-100 max-w-xl leading-relaxed">
+              Media belajar dan game edukasi Informatika 3D khusus siswa kelas <strong>VII A hingga VII K</strong> MTsN 1 Pasuruan. Pelajari 8 modul materi lengkap, kumpulkan tugas siswa, dan mainkan semua 5 level permainan secara bebas.
             </p>
 
-            <div className="mt-6 grid grid-cols-3 gap-4 border-t border-white/15 pt-5 text-xs md:text-sm">
-              <div className="flex items-start gap-2.5">
+            <div className="mt-6 grid grid-cols-3 gap-3 sm:gap-4 border-t border-white/20 pt-5 text-xs md:text-sm">
+              <div className="flex items-start gap-2">
                 <BookOpen className="w-4 h-4 text-[#38BDF8] shrink-0 mt-0.5" />
                 <div>
                   <p className="font-semibold text-white">8 Modul Materi</p>
-                  <p className="text-slate-300 text-xs mt-0.5">Ringkasan &amp; glosarium</p>
+                  <p className="text-slate-300 text-[11px] sm:text-xs mt-0.5">Ringkasan &amp; glosarium</p>
                 </div>
               </div>
-              <div className="flex items-start gap-2.5">
+              <div className="flex items-start gap-2">
                 <Globe2 className="w-4 h-4 text-[#34D399] shrink-0 mt-0.5" />
                 <div>
                   <p className="font-semibold text-white">5 Level Terbuka</p>
-                  <p className="text-slate-300 text-xs mt-0.5">Main tanpa terkunci</p>
+                  <p className="text-slate-300 text-[11px] sm:text-xs mt-0.5">Main tanpa terkunci</p>
                 </div>
               </div>
-              <div className="flex items-start gap-2.5">
+              <div className="flex items-start gap-2">
                 <Trophy className="w-4 h-4 text-[#FBBF24] shrink-0 mt-0.5" />
                 <div>
                   <p className="font-semibold text-white">Panel Guru &amp; Tugas</p>
-                  <p className="text-slate-300 text-xs mt-0.5">Login NIP / Google</p>
+                  <p className="text-slate-300 text-[11px] sm:text-xs mt-0.5">Login NIP / Google</p>
                 </div>
               </div>
             </div>
@@ -213,7 +222,7 @@ export function AuthScreen({ onAuthenticated }: AuthScreenProps) {
               {mode === 'login'
                 ? 'Masukkan username dan kata sandi untuk melanjutkan belajar.'
                 : mode === 'register'
-                ? 'Pendaftaran baru khusus siswa MTsN 1 Pasuruan.'
+                ? 'Pendaftaran khusus siswa kelas VII A–K MTsN 1 Pasuruan.'
                 : 'Guru cukup masuk menggunakan Nama Lengkap & Nomor Induk (NIP) untuk membuka Panel Guru.'}
             </p>
           </div>
@@ -326,7 +335,7 @@ export function AuthScreen({ onAuthenticated }: AuthScreenProps) {
                     maxLength={24}
                     value={username}
                     onChange={(e) => setUsername(e.target.value)}
-                    placeholder="contoh: rafi_8a"
+                    placeholder="contoh: rafi_7a"
                     className="w-full h-11 px-3.5 rounded-xl border border-[#CBD5E1] bg-white text-[#0F172A] text-sm focus:outline-none focus:border-[#0284C7] focus:ring-2 focus:ring-[#0284C7]/20"
                   />
                 </div>
@@ -480,16 +489,26 @@ export function AuthScreen({ onAuthenticated }: AuthScreenProps) {
           <p className="mt-5 text-xs text-[#64748B] leading-relaxed">
             {mode === 'teacher'
               ? 'Masuk NIP tidak memerlukan akun Google dan langsung membuka Panel Guru untuk mengecek pengumpulan tugas di perangkat ini. Untuk rekap online semua HP siswa, gunakan akun Google admin.'
-              : 'Pendaftaran akun baru hanya untuk siswa. Guru dapat masuk lewat tab Guru (NIP) atau tombol Google.'}
+              : 'Pendaftaran akun baru khusus siswa kelas VII A hingga VII K MTsN 1 Pasuruan. Guru dapat masuk lewat tab Guru (NIP) atau tombol Google.'}
           </p>
 
-          <div className="mt-5 pt-4 border-t border-[#E2E8F0] text-center">
-            <p className="text-[11px] uppercase tracking-wider text-[#64748B] font-medium">
-              Dikembangkan oleh
-            </p>
-            <p className="mt-0.5 text-xs font-bold tracking-wide text-[#0F172A]">
-              {DEVELOPER_NAME}
-            </p>
+          {/* Featured Developer Credit Card */}
+          <div className="mt-6 relative overflow-hidden rounded-2xl bg-gradient-to-br from-[#0F172A] via-[#1E293B] to-[#0C4A6E] p-4 text-center shadow-md border border-[#38BDF8]/30">
+            <div className="absolute -top-6 -right-6 w-20 h-20 rounded-full bg-[#38BDF8]/20 blur-xl pointer-events-none" />
+            <div className="absolute -bottom-6 -left-6 w-20 h-20 rounded-full bg-[#FBBF24]/20 blur-xl pointer-events-none" />
+            <div className="relative z-10 flex flex-col items-center gap-1">
+              <span className="inline-flex items-center gap-1.5 text-[10px] font-semibold uppercase tracking-[0.18em] text-[#FDE68A]">
+                <Sparkles className="w-3.5 h-3.5 text-[#FBBF24]" />
+                Pengembang Aplikasi
+                <Sparkles className="w-3.5 h-3.5 text-[#FBBF24]" />
+              </span>
+              <p className="font-display text-sm sm:text-[15px] font-extrabold tracking-wide text-white leading-snug">
+                {DEVELOPER_NAME}
+              </p>
+              <p className="text-[11px] text-[#BAE6FD] font-medium">
+                UMSIDA · Untuk Kelas VII A–K MTsN 1 Pasuruan
+              </p>
+            </div>
           </div>
         </div>
       </div>
@@ -527,7 +546,7 @@ export function AuthScreen({ onAuthenticated }: AuthScreenProps) {
                   required
                   value={resetIdentifier}
                   onChange={(e) => setResetIdentifier(e.target.value)}
-                  placeholder="contoh: rafi_8a atau 198501012010011001"
+                  placeholder="contoh: rafi_7a atau 198501012010011001"
                   className="w-full h-10 px-3 rounded-lg border border-[#CBD5E1] text-sm"
                 />
               </div>

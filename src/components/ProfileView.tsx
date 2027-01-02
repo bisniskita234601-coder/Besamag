@@ -7,6 +7,7 @@ import {
   PlayerProfile,
 } from '../../shared/types';
 import { GENERATED_ASSETS, resolveAvatarUrl } from '../lib/assets';
+import { STUDENT_KELAS_OPTIONS } from '../../shared/materials';
 import { api } from '../lib/api';
 import { audioEngine } from '../game/AudioEngine';
 import { CharacterPreview3D } from './CharacterPreview3D';
@@ -228,16 +229,24 @@ export function ProfileView({ user, onUserUpdate, onNotify }: ProfileViewProps) 
           </div>
           <div>
             <label htmlFor="prof-kelas" className="block text-sm font-semibold text-[#1E293B] mb-1.5">
-              Kelas / Rombel
+              Kelas / Rombel (VII A–K)
             </label>
-            <input
+            <select
               id="prof-kelas"
-              type="text"
-              maxLength={20}
-              value={kelas}
+              value={
+                STUDENT_KELAS_OPTIONS.includes(kelas as (typeof STUDENT_KELAS_OPTIONS)[number])
+                  ? kelas
+                  : 'VII A'
+              }
               onChange={(e) => setKelas(e.target.value)}
-              className="w-full h-11 px-3.5 rounded-xl border border-[#CBD5E1] text-sm focus:outline-none focus:border-[#0284C7]"
-            />
+              className="w-full h-11 px-3.5 rounded-xl border border-[#CBD5E1] bg-white text-sm focus:outline-none focus:border-[#0284C7]"
+            >
+              {STUDENT_KELAS_OPTIONS.map((k) => (
+                <option key={k} value={k}>
+                  {k}
+                </option>
+              ))}
+            </select>
           </div>
         </div>
 

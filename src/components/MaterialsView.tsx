@@ -20,7 +20,7 @@ interface MaterialsViewProps {
   onGoToTasks?: () => void;
 }
 
-type GradeFilter = 'Semua' | 'VII' | 'VIII' | 'IX';
+type GradeFilter = 'Semua' | 'VII';
 
 export function MaterialsView({
   user,
@@ -262,7 +262,7 @@ export function MaterialsView({
       {/* Filter & Search Bar */}
       <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3">
         <div className="flex items-center gap-1 p-1 bg-[#E2E8F0]/70 rounded-xl w-fit overflow-x-auto">
-          {(['Semua', 'VII', 'VIII', 'IX'] as const).map((g) => (
+          {(['Semua', 'VII'] as const).map((g) => (
             <button
               key={g}
               type="button"
@@ -273,7 +273,7 @@ export function MaterialsView({
                   : 'text-[#475569] hover:text-[#0F172A]'
               }`}
             >
-              {g === 'Semua' ? 'Semua Kelas' : `Kelas ${g}`}
+              {g === 'Semua' ? 'Semua Modul (8)' : 'Materi Kelas VII'}
             </button>
           ))}
         </div>
